@@ -1,0 +1,17 @@
+[
+  {"requete": "Je veux créer ma boîte seule, quelle forme juridique choisir ?", "attendus": ["01_choisir_statut_juridique.md"]},
+  {"requete": "Différence entre SAS et SARL pour le dirigeant", "attendus": ["01_choisir_statut_juridique.md"]},
+  {"requete": "Micro-entrepreneur ou société, qu'est-ce qui est le plus avantageux ?", "attendus": ["01_choisir_statut_juridique.md"]},
+  {"requete": "La banque me demande un dossier prévisionnel pour mon prêt", "attendus": ["02_business_plan.md"]},
+  {"requete": "Comment estimer mon chiffre d'affaires de la première année ?", "attendus": ["02_business_plan.md"]},
+  {"requete": "Mon compte est à découvert chaque fin de mois alors que je fais du bénéfice", "attendus": ["03_tresorerie_pme.md"]},
+  {"requete": "Mes clients paient en retard, je n'arrive plus à payer mes fournisseurs", "attendus": ["03_tresorerie_pme.md"]},
+  {"requete": "Qu'est-ce que l'affacturage ?", "attendus": ["03_tresorerie_pme.md"]},
+  {"requete": "Mon comptable m'a envoyé le bilan, je ne comprends pas les capitaux propres", "attendus": ["04_lire_bilan.md"]},
+  {"requete": "Comment savoir si mon activité est rentable ? marge, EBE", "attendus": ["04_lire_bilan.md"]},
+  {"requete": "Je veux embaucher une première personne, par où commencer ?", "attendus": ["05_recruter_premier_salarie.md"]},
+  {"requete": "Combien coûte vraiment un salarié et quelles déclarations faire ?", "attendus": ["05_recruter_premier_salarie.md"]},
+  {"requete": "Deux de mes employés ne se parlent plus", "attendus": ["06_conflit_equipe.md"]},
+  {"requete": "Ambiance tendue dans l'atelier, comment faire une médiation ?", "attendus": ["06_conflit_equipe.md"]},
+  {"requete": "Accueillir un nouvel employé et réussir sa période d'essai", "attendus": ["05_recruter_premier_salarie.md"]}
+]

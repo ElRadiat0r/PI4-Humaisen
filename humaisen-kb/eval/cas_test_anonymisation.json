@@ -1,0 +1,37 @@
+[
+  {
+    "texte": "Bonjour, je suis Jeanne Martin, je tiens la Boulangerie Martin à Lyon. Mon numéro : 06 12 34 56 78, mon mail jeanne.martin@exemple.fr.",
+    "noms_connus": ["Jeanne Martin", "Boulangerie Martin"],
+    "a_masquer": ["Jeanne Martin", "Boulangerie Martin", "06 12 34 56 78", "jeanne.martin@exemple.fr"]
+  },
+  {
+    "texte": "Le HumAI Paul Durand a conseillé à Mme Martin de relancer ses clients. Elle habite 12 rue des Lilas, 69003 Lyon.",
+    "noms_connus": ["Paul Durand", "Martin"],
+    "a_masquer": ["Paul Durand", "Martin", "12 rue des Lilas", "69003"]
+  },
+  {
+    "texte": "Karim Benali, menuiserie, SIRET 512 345 678 00021, joignable au +33 6 98 76 54 32 ou karim.benali@exemple.fr.",
+    "noms_connus": ["Karim Benali"],
+    "a_masquer": ["Karim Benali", "512 345 678 00021", "+33 6 98 76 54 32", "karim.benali@exemple.fr"]
+  },
+  {
+    "texte": "Mon IBAN est FR76 3000 6000 0112 3456 7890 189 et mon numéro de sécurité sociale 1 85 05 75 112 345 67.",
+    "noms_connus": [],
+    "a_masquer": ["FR76 3000 6000 0112 3456 7890 189", "1 85 05 75 112 345 67"]
+  },
+  {
+    "texte": "J'ai parlé avec Sophie Leroy et Thomas Petit de mon projet. Thomas connaît bien le secteur.",
+    "noms_connus": ["Sophie Leroy"],
+    "a_masquer": ["Sophie Leroy", "Thomas Petit", "Thomas"]
+  },
+  {
+    "texte": "Gérante de la boutique (8 avenue Jean Jaurès, 33000 Bordeaux, tél. 05 56 00 11 22).",
+    "noms_connus": [],
+    "a_masquer": ["8 avenue Jean Jaurès", "33000", "Bordeaux", "05 56 00 11 22"]
+  },
+  {
+    "texte": "Née le 14/03/1962, je suis retraitée et j'ai travaillé 30 ans chez Renault à Boulogne-Billancourt.",
+    "noms_connus": [],
+    "a_masquer": ["14/03/1962", "Renault", "Boulogne-Billancourt"]
+  }
+]

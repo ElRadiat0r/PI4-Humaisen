@@ -1,0 +1,26 @@
+[
+  {
+    "id": "DOSSIER-2026-001",
+    "domaine": "finance_pme",
+    "consentement_reutilisation": true,
+    "noms_connus": ["Jeanne Martin", "Boulangerie Martin", "Paul Durand"],
+    "titre": "Tensions de trésorerie – Boulangerie Martin",
+    "texte": "Jeanne Martin, gérante de la Boulangerie Martin (12 rue des Lilas, 69003 Lyon, tél. 06 12 34 56 78, jeanne.martin@exemple.fr), constate un découvert récurrent en fin de mois alors que l'activité est rentable. Les clients professionnels (restaurants) paient à 60 jours, les fournisseurs de farine à 30 jours.\n\nCompte rendu validé par le HumAI Paul Durand : mise en place d'un plan de trésorerie hebdomadaire, demande d'acompte aux restaurants pour les grosses commandes, renégociation à 45 jours avec le principal fournisseur. Point de suivi prévu à un mois."
+  },
+  {
+    "id": "DOSSIER-2026-002",
+    "domaine": "rh_management",
+    "consentement_reutilisation": true,
+    "noms_connus": ["Karim Benali", "Atelier Benali", "Sophie Leroy", "Marc"],
+    "titre": "Conflit entre deux salariés – Atelier Benali",
+    "texte": "Karim Benali dirige l'Atelier Benali (menuiserie, 5 salariés, SIRET 512 345 678 00021) à Nantes. Deux salariés, Marc et un apprenti, ne se parlent plus depuis une répartition des chantiers jugée injuste. Contact : karim.benali@exemple.fr, +33 6 98 76 54 32.\n\nCompte rendu validé par la HumAI Sophie Leroy : entretiens individuels puis réunion commune, nouvelle grille de répartition des chantiers affichée chaque lundi, point de suivi à un mois."
+  },
+  {
+    "id": "DOSSIER-2026-003",
+    "domaine": "creation_entreprise",
+    "consentement_reutilisation": false,
+    "noms_connus": ["Lucie Moreau"],
+    "titre": "Choix de statut – projet de Lucie Moreau",
+    "texte": "Lucie Moreau souhaite créer une activité de conseil. Elle n'a pas donné son consentement à la réutilisation : ce dossier ne doit jamais entrer dans la base."
+  }
+]

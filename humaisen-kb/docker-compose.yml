@@ -1,0 +1,12 @@
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: humaisen
+    ports:
+      - "5432:5432"
+    volumes:
+      - kb_data:/var/lib/postgresql/data
+volumes:
+  kb_data:
