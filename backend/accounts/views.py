@@ -5,7 +5,7 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework_simplejwt.tokens import RefreshToken
-
+from rest_framework_simplejwt.exceptions import TokenError
 from .serializers import RegisterSerializer
 
 
@@ -78,6 +78,7 @@ def login(request):
     )
 
 
+
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def logout(request):
@@ -91,16 +92,25 @@ def logout(request):
 
     try:
         token = RefreshToken(refresh_token)
+
+        # Vérifier que le token appartient à l'utilisateur connecté
+        if str(token.get("user_id")) != str(request.user.id):
+            return Response(
+                {"error": "Ce token ne correspond pas à l'utilisateur connecté."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        # Révoquer le Refresh Token
         token.blacklist()
 
         return Response(
             {"message": "Déconnexion réussie."},
-            status=status.HTTP_205_RESET_CONTENT,
+            status=status.HTTP_200_OK,
         )
 
-    except Exception:
+    except TokenError:
         return Response(
-            {"error": "Refresh token invalide."},
+            {"error": "Refresh token invalide ou déjà révoqué."},
             status=status.HTTP_400_BAD_REQUEST,
         )
 
