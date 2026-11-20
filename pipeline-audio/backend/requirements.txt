@@ -1,0 +1,10 @@
+# Socle commun (version de Django à aligner avec T3)
+Django>=5.2,<7
+djangorestframework>=3.15
+psycopg[binary]>=3.2
+# File de tâches (TRANSCRIPTION_MODE=celery), proposition à valider avec l'équipe
+celery[redis]>=5.4
+# Appel en direct : jetons, salles, enregistrements, vérification des webhooks
+livekit-api>=2.0,<3
+# Tests du contrat de transcript
+jsonschema>=4.23

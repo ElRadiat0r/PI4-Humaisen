@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://humaisen.local/contrats/transcript.schema.json",
+  "title": "Transcript de consultation HUMAISEN",
+  "description": "Produit par le pipeline audio (P1), consommé par le compte rendu (P3a). Contrat v1 (proposition, à valider avec P3a). Règle d'évolution : un champ peut être AJOUTÉ sans changer schema_version (les consommateurs ignorent ce qu'ils ne connaissent pas) ; un champ retiré, renommé ou dont le sens change fait passer schema_version à 2.",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["schema_version", "consultation_id", "appointment_id", "project_id", "version", "language",
+               "duration_s", "stt_provider", "stt_model", "created_at", "segments", "full_text"],
+  "properties": {
+    "schema_version": {"const": 1, "description": "Version du contrat (format du document), distincte de « version »."},
+    "consultation_id": {"type": "string", "format": "uuid"},
+    "appointment_id": {"type": "string", "format": "uuid"},
+    "project_id": {"type": "string", "format": "uuid"},
+    "version": {"type": "integer", "minimum": 1, "description": "Version du transcript pour cette consultation (1, 2, ...). Une nouvelle transcription crée une nouvelle version ; les anciennes restent lisibles."},
+    "language": {"type": ["string", "null"], "description": "Code ISO 639-1 (ex. fr), null si inconnu."},
+    "duration_s": {"type": "number", "minimum": 0, "description": "Durée couverte par les enregistrements, en secondes."},
+    "stt_provider": {"type": "string", "description": "Ex. faster-whisper, voxtral. « fake » = texte factice de développement, « sample » = exemple écrit à la main."},
+    "stt_model": {"type": "string"},
+    "created_at": {"type": "string", "format": "date-time", "description": "UTC, format 2026-11-20T14:32:00Z."},
+    "segments": {
+      "type": "array",
+      "description": "Triés par « start ». Quand chaque participant a sa piste, deux segments de locuteurs différents peuvent se chevaucher (paroles simultanées).",
+      "items": {
+        "type": "object",
+        "additionalProperties": true,
+        "required": ["id", "start", "end", "speaker", "text"],
+        "properties": {
+          "id": {"type": "integer", "minimum": 0, "description": "Rang du segment dans CETTE version du transcript (0, 1, ...). Un CR cite un passage par (version, id)."},
+          "start": {"type": "number", "minimum": 0, "description": "Secondes depuis le début de la consultation."},
+          "end": {"type": "number", "minimum": 0},
+          "speaker": {"enum": ["client", "humai", "unknown"], "description": "Connu quand l'appel est passé par LiveKit (une piste par participant) ; « unknown » pour un fichier déposé à la main."},
+          "text": {"type": "string"},
+          "recording_part": {"type": ["integer", "null"], "minimum": 1, "description": "Morceau d'enregistrement d'où vient le segment (GET /api/consultations/{id}/recordings/{part}/)."},
+          "recording_offset_s": {"type": "number", "minimum": 0, "description": "Début du segment dans ce morceau, en secondes : permet de réécouter l'extrait exact."}
+        }
+      }
+    },
+    "full_text": {"type": "string", "description": "Textes des segments, dans l'ordre, joints par une espace."}
+  }
+}

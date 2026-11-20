@@ -1,0 +1,4 @@
+# Transcription locale (adaptateur provisoire, en attendant la passerelle IA de P2)
+faster-whisper>=1.1
+# faster-whisper 1.2.1 appelle av.open(metadata_errors=...), retiré des versions récentes de PyAV
+av<16

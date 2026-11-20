@@ -1,0 +1,96 @@
+{
+  "schema_version": 1,
+  "consultation_id": "a3e38750-e711-5683-9b18-6063a2aef95d",
+  "appointment_id": "0cdc0e3b-0f46-5392-8afe-740c4e729143",
+  "project_id": "875e86df-e258-58a3-a0da-0223eb775a6f",
+  "version": 1,
+  "language": "fr",
+  "duration_s": 60.4,
+  "stt_provider": "sample",
+  "stt_model": "manuel",
+  "created_at": "2026-11-17T10:00:00Z",
+  "segments": [
+    {
+      "id": 0,
+      "start": 0.0,
+      "end": 10.1,
+      "speaker": "client",
+      "text": "Bonjour, merci de me prendre. J'ai quitté mon appartement il y a trois mois et le propriétaire ne m'a toujours pas rendu le dépôt de garantie.",
+      "recording_part": 1,
+      "recording_offset_s": 0.0
+    },
+    {
+      "id": 1,
+      "start": 10.7,
+      "end": 17.1,
+      "speaker": "humai",
+      "text": "Bonjour. D'accord. Est-ce que l'état des lieux de sortie était conforme à celui d'entrée ?",
+      "recording_part": 1,
+      "recording_offset_s": 10.7
+    },
+    {
+      "id": 2,
+      "start": 17.7,
+      "end": 22.1,
+      "speaker": "client",
+      "text": "Oui, il n'y avait aucune remarque, on l'a signé tous les deux.",
+      "recording_part": 1,
+      "recording_offset_s": 17.7
+    },
+    {
+      "id": 3,
+      "start": 22.7,
+      "end": 31.6,
+      "speaker": "humai",
+      "text": "Dans ce cas, le bailleur avait un mois pour vous le restituer. Au-delà, des pénalités s'ajoutent pour chaque mois de retard.",
+      "recording_part": 1,
+      "recording_offset_s": 22.7
+    },
+    {
+      "id": 4,
+      "start": 32.2,
+      "end": 35.2,
+      "speaker": "client",
+      "text": "Et concrètement, je fais quoi maintenant ?",
+      "recording_part": 1,
+      "recording_offset_s": 32.2
+    },
+    {
+      "id": 5,
+      "start": 35.8,
+      "end": 45.9,
+      "speaker": "humai",
+      "text": "Commencez par une lettre recommandée avec accusé de réception qui le met en demeure de payer. Je vous propose un modèle dans le compte rendu.",
+      "recording_part": 1,
+      "recording_offset_s": 35.8
+    },
+    {
+      "id": 6,
+      "start": 46.5,
+      "end": 48.5,
+      "speaker": "client",
+      "text": "Et s'il ne répond pas ?",
+      "recording_part": 1,
+      "recording_offset_s": 46.5
+    },
+    {
+      "id": 7,
+      "start": 49.1,
+      "end": 56.8,
+      "speaker": "humai",
+      "text": "Vous pourrez saisir la commission départementale de conciliation, c'est gratuit, puis le tribunal si besoin.",
+      "recording_part": 1,
+      "recording_offset_s": 49.1
+    },
+    {
+      "id": 8,
+      "start": 57.4,
+      "end": 59.4,
+      "speaker": "client",
+      "text": "Très bien, merci beaucoup.",
+      "recording_part": 1,
+      "recording_offset_s": 57.4
+    }
+  ],
+  "full_text": "Bonjour, merci de me prendre. J'ai quitté mon appartement il y a trois mois et le propriétaire ne m'a toujours pas rendu le dépôt de garantie. Bonjour. D'accord. Est-ce que l'état des lieux de sortie était conforme à celui d'entrée ? Oui, il n'y avait aucune remarque, on l'a signé tous les deux. Dans ce cas, le bailleur avait un mois pour vous le restituer. Au-delà, des pénalités s'ajoutent pour chaque mois de retard. Et concrètement, je fais quoi maintenant ? Commencez par une lettre recommandée avec accusé de réception qui le met en demeure de payer. Je vous propose un modèle dans le compte rendu. Et s'il ne répond pas ? Vous pourrez saisir la commission départementale de conciliation, c'est gratuit, puis le tribunal si besoin. Très bien, merci beaucoup."
+}

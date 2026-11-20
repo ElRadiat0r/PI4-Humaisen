@@ -1,0 +1,9 @@
+# Service d'enregistrement LiveKit (egress) de DÉVELOPPEMENT. Il partage le réseau du conteneur livekit
+# (network_mode: service:livekit) : « localhost » y désigne le serveur LiveKit.
+log_level: info
+api_key: devkey
+api_secret: humaisen-dev-secret-0123456789abcdef
+ws_url: ws://localhost:7880
+insecure: true
+redis:
+  address: redis:6379
