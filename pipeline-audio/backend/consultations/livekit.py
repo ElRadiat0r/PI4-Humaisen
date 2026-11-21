@@ -14,11 +14,13 @@ Flux :
 Les webhooks ne sont pas garantis : `synchroniser_livekit` (et /end/) relit l'état des enregistrements chez LiveKit.
 """
 
+import asyncio
 import base64
 import hashlib
 import logging
 import os
 import posixpath
+import re
 from datetime import UTC, datetime, timedelta
 
 from asgiref.sync import async_to_sync
@@ -28,10 +30,16 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
+from .commun import project_allows_recording
+
 logger = logging.getLogger(__name__)
 
 ROLE_LABELS = {"client": "Client", "humai": "HumAI", "admin": "Admin"}  # pas de nom réel envoyé à LiveKit
 IDENTITY_SEPARATOR = "__"  # dans le nom des fichiers : {identité}__{piste}__{heure}
+# Identifiant d'enregistrement LiveKit (« EG_… ») : il sert à nommer un fichier, rien d'autre n'est accepté.
+EGRESS_ID_RE = re.compile(r"[A-Za-z0-9_-]{1,100}")
+# L'egress écrit une piste audio (Opus) en .ogg ; une piste vidéo ou un partage d'écran en .webm / .mp4.
+AUDIO_TRACK_EXTENSIONS = {".ogg"}
 
 
 class LiveKitUnavailable(Exception):
@@ -65,7 +73,12 @@ def role_from_identity(value: str) -> str | None:
 class Api:
     """Fine couche synchrone au-dessus de livekit-api (qui est asynchrone). Remplacée par un faux dans les tests."""
 
-    def _call(self, fn):
+    def _call(self, fn, ignore=()):
+        """Exécute un appel. Les erreurs du serveur dont le code est dans `ignore` (ex. « not_found » pour une salle
+        déjà supprimée) valent succès. Panne réseau ou refus du serveur : LiveKitUnavailable. Toute autre exception
+        (bogue, SDK incompatible) remonte telle quelle au lieu d'être prise pour une panne."""
+        import aiohttp
+        from google.protobuf.message import DecodeError
         from livekit import api
 
         async def run():
@@ -75,7 +88,12 @@ class Api:
 
         try:
             return async_to_sync(run)()
-        except Exception as exc:
+        except api.TwirpError as exc:
+            if exc.code in ignore:
+                return None
+            raise LiveKitUnavailable(str(exc)) from exc
+        except (aiohttp.ClientError, asyncio.TimeoutError, OSError, DecodeError) as exc:
+            # DecodeError : une réponse qui n'est pas du protobuf (proxy mal configuré devant LiveKit)
             raise LiveKitUnavailable(f"{type(exc).__name__}: {exc}") from exc
 
     def create_room(self, name, egress_filepath=None):
@@ -97,7 +115,13 @@ class Api:
     def delete_room(self, name):
         from livekit import api
 
-        return self._call(lambda lk: lk.room.delete_room(api.DeleteRoomRequest(room=name)))
+        return self._call(lambda lk: lk.room.delete_room(api.DeleteRoomRequest(room=name)), ignore={"not_found"})
+
+    def room_exists(self, name) -> bool:
+        from livekit import api
+
+        response = self._call(lambda lk: lk.room.list_rooms(api.ListRoomsRequest(names=[name])))
+        return bool(response.rooms)
 
     def list_egress(self, room_name) -> list:
         from livekit import api
@@ -108,7 +132,9 @@ class Api:
     def stop_egress(self, egress_id):
         from livekit import api
 
-        return self._call(lambda lk: lk.egress.stop_egress(api.StopEgressRequest(egress_id=egress_id)))
+        # Déjà fini entre la liste et l'arrêt : rien à faire.
+        return self._call(lambda lk: lk.egress.stop_egress(api.StopEgressRequest(egress_id=egress_id)),
+                          ignore={"not_found", "failed_precondition"})
 
 
 def _api() -> Api:
@@ -127,10 +153,47 @@ def egress_filepath(consultation) -> str | None:
                           f"{{publisher_identity}}{sep}{{track_id}}{sep}{{time}}")
 
 
+def _fresh(consultation):
+    from .models import Consultation
+
+    return Consultation.objects.select_related("appointment__project").get(pk=consultation.pk)
+
+
+def _forget_room(room_name):
+    from .models import Consultation
+
+    Consultation.objects.filter(room_name=room_name).update(room_recording=None, room_sid="")
+
+
 def ensure_room(consultation):
     """Crée la salle si besoin (sans effet si elle existe). La salle doit exister avant que quiconque s'y connecte :
-    c'est elle qui porte l'enregistrement automatique (le serveur doit avoir room.auto_create: false)."""
-    _api().create_room(consultation.room_name, egress_filepath(consultation))
+    c'est elle qui porte l'enregistrement automatique (le serveur doit avoir room.auto_create: false).
+
+    - L'état est relu en base (jamais un objet périmé).
+    - Si la salle ouverte n'a pas la bonne consigne (consentement donné pendant une coupure), elle est remplacée :
+      LiveKit ne permet pas de changer la consigne d'une salle existante. Mémorisé en base (`room_recording`) : un
+      échec en route est rattrapé au /join/ suivant.
+    - Le consentement est relu APRÈS avoir créé une salle qui enregistre : un retrait validé pendant ce temps arrête
+      aussitôt l'enregistrement (LiveKitUnavailable si l'arrêt échoue : personne n'entre, arrêt à refaire).
+    Renvoie la consultation relue."""
+    from .models import Consultation
+
+    c = _fresh(consultation)
+    template = egress_filepath(c)
+    if c.room_recording is not None and c.room_recording != bool(template):
+        _api().delete_room(c.room_name)
+        _forget_room(c.room_name)
+    room = _api().create_room(c.room_name, template)
+    Consultation.objects.filter(pk=c.pk).update(room_recording=bool(template),
+                                                room_sid=getattr(room, "sid", "") or "")
+    if template:
+        again = _fresh(c)
+        if not (again.recording_allowed and project_allows_recording(again.project)):
+            if not stop_recordings(c.room_name):
+                Consultation.objects.filter(pk=c.pk).update(livekit_stop_pending=True)
+                raise LiveKitUnavailable("Arrêt de l'enregistrement impossible : nouvel essai au prochain /join/")
+            return _fresh(c)
+    return _fresh(c)
 
 
 def join_info(consultation, user, role) -> dict:
@@ -140,7 +203,10 @@ def join_info(consultation, user, role) -> dict:
         return info
     from livekit import api
 
-    ensure_room(consultation)
+    if _fresh(consultation).livekit_stop_pending and not retry_pending_stop(consultation):
+        # Le consentement a été retiré mais la salle enregistre peut-être encore : personne n'y entre.
+        raise LiveKitUnavailable("Arrêt de l'enregistrement en attente")
+    consultation = ensure_room(consultation)
     who = identity(user, role)
     token = (
         api.AccessToken(settings.LIVEKIT_API_KEY, settings.LIVEKIT_API_SECRET)
@@ -151,6 +217,9 @@ def join_info(consultation, user, role) -> dict:
             room_join=True,
             room=consultation.room_name,
             can_publish=role != "admin",  # l'admin peut écouter, pas parler (il ne serait pas enregistré)
+            # Micro seulement : une caméra ou un partage d'écran serait enregistré lui aussi (une piste par source)
+            # et n'a rien à faire dans une consultation audio.
+            can_publish_sources=["microphone"],
             can_publish_data=False,
             can_subscribe=True,
         ))
@@ -163,13 +232,13 @@ def join_info(consultation, user, role) -> dict:
 
 
 def on_call_started(consultation):
-    """Prépare la salle dès le démarrage. En cas d'échec, /join/ réessaiera (la salle est créée à chaque /join/)."""
+    """Prépare la salle dès le démarrage. En cas d'échec, /join/ réessaiera (la salle est vérifiée à chaque /join/)."""
     if not enabled():
         return
     try:
         ensure_room(consultation)
     except LiveKitUnavailable:
-        logger.warning("Salle %s non créée au démarrage (nouvel essai à /join/)", consultation.room_name,
+        logger.warning("Salle %s non préparée au démarrage (nouvel essai à /join/)", consultation.room_name,
                        exc_info=True)
 
 
@@ -179,25 +248,45 @@ def close_room(consultation):
         return
     try:
         _api().delete_room(consultation.room_name)
+        _forget_room(consultation.room_name)
     except LiveKitUnavailable:
         logger.warning("Fermeture de la salle %s impossible", consultation.room_name, exc_info=True)
     sync_egresses(consultation, start_transcription=False)
 
 
-def stop_recordings(room_name):
+def stop_recordings(room_name) -> bool:
     """Consentement retiré : arrête tout enregistrement en cours et supprime la salle. La salle porte la consigne
     « enregistrer chaque piste » et LiveKit ne permet pas de la retirer : sans suppression, une piste republiée
-    (reconnexion, reprise) serait de nouveau enregistrée. /join/ recrée ensuite une salle sans enregistrement."""
+    (reconnexion, reprise) serait de nouveau enregistrée. /join/ recrée ensuite une salle sans enregistrement.
+    Renvoie False si LiveKit n'a pas pu être joint (à refaire : livekit_stop_pending)."""
     if not (enabled() and room_name):
-        return
-    try:
-        if recording_enabled():
+        return True
+    done = True
+    if recording_enabled():
+        try:
             for info in _api().list_egress(room_name):
                 if _status_name(info.status) in {"EGRESS_STARTING", "EGRESS_ACTIVE"}:
                     _api().stop_egress(info.egress_id)
+        except LiveKitUnavailable:
+            logger.error("Arrêt des enregistrements de %s impossible", room_name, exc_info=True)
+            done = False
+    try:  # même si l'arrêt a échoué : supprimer la salle termine aussi ses enregistrements
         _api().delete_room(room_name)
+        _forget_room(room_name)
     except LiveKitUnavailable:
-        logger.error("Arrêt des enregistrements de %s impossible", room_name, exc_info=True)
+        logger.error("Suppression de la salle %s impossible", room_name, exc_info=True)
+        done = False
+    return done
+
+
+def retry_pending_stop(consultation) -> bool:
+    """Refait l'arrêt d'enregistrement qui avait échoué (LiveKit injoignable au retrait du consentement)."""
+    from .models import Consultation
+
+    if not stop_recordings(consultation.room_name):
+        return False
+    Consultation.objects.filter(pk=consultation.pk).update(livekit_stop_pending=False)
+    return True
 
 
 def remove_leftover_files(room_name):
@@ -231,7 +320,8 @@ def recordings_pending(consultation) -> bool:
         return False
     from .models import LiveKitEgress
 
-    waiting = ~Q(status__in=LiveKitEgress.FINAL_STATUSES) | Q(status="EGRESS_COMPLETE", ingest_state="")
+    waiting = ~Q(status__in=LiveKitEgress.FINAL_STATUSES) | Q(status__in=LiveKitEgress.INGESTIBLE_STATUSES,
+                                                               ingest_state="")
     if not consultation.egresses.filter(waiting).exists():
         return False
     if consultation.ended_at is None:
@@ -254,41 +344,43 @@ def upsert_egress(info):
     from .models import Consultation, LiveKitEgress
 
     consultation = Consultation.objects.filter(room_name=info.room_name).first() if info.room_name else None
-    if consultation is None:
+    if consultation is None or not EGRESS_ID_RE.fullmatch(info.egress_id):
         return None
     file_result = info.file_results[0] if info.file_results else None
     filename = posixpath.basename(file_result.filename) if file_result else ""
     who = filename.split(IDENTITY_SEPARATOR)[0] if IDENTITY_SEPARATOR in filename else ""
+    existing = LiveKitEgress.objects.select_for_update().filter(egress_id=info.egress_id).first()
     defaults = {
         "consultation": consultation,
         "status": _status_name(info.status),
         "track_id": info.track.track_id if info.HasField("track") else "",
-        "error": info.error,
+        # Une notification suivante sans erreur n'efface pas la raison d'un refus déjà notée.
+        "error": info.error or (existing.error if existing else ""),
     }
     if who:
         defaults["participant_identity"] = who
     if file_result:
         defaults["location"] = file_result.location or file_result.filename
         defaults["media_started_at"] = _ns_to_datetime(file_result.started_at)
-    existing = LiveKitEgress.objects.select_for_update().filter(egress_id=info.egress_id).first()
     if existing and existing.is_final and defaults["status"] not in LiveKitEgress.FINAL_STATUSES:
         return existing  # notification « en cours » arrivée après la fin : ignorée
     egress, _ = LiveKitEgress.objects.update_or_create(egress_id=info.egress_id, defaults=defaults)
     return egress
 
 
-def local_file_for(location: str) -> str | None:
+def local_file_for(location: str, room_name: str) -> str | None:
     """Chemin du fichier côté Django : le dossier de l'egress (LIVEKIT_EGRESS_DIR) est monté dans
-    LIVEKIT_RECORDINGS_DIR. Refuse tout chemin qui sortirait de ce dossier."""
-    if not location:
+    LIVEKIT_RECORDINGS_DIR. Refuse tout chemin hors du dossier de LA salle de l'enregistrement (remontée « .. »,
+    lien symbolique, fichier d'une autre consultation)."""
+    if not (location and room_name):
         return None
     egress_dir = settings.LIVEKIT_EGRESS_DIR.rstrip("/") + "/"
-    if not location.startswith(egress_dir):
+    if not location.startswith(f"{egress_dir}{room_name}/"):
         return None
     relative = location[len(egress_dir):]
-    base = os.path.realpath(settings.LIVEKIT_RECORDINGS_DIR)
-    path = os.path.realpath(os.path.join(base, *relative.split("/")))
-    if os.path.commonpath([base, path]) != base:
+    room_dir = os.path.realpath(os.path.join(settings.LIVEKIT_RECORDINGS_DIR, room_name))
+    path = os.path.realpath(os.path.join(settings.LIVEKIT_RECORDINGS_DIR, *relative.split("/")))
+    if path == room_dir or os.path.commonpath([room_dir, path]) != room_dir:
         return None
     return path
 
@@ -297,11 +389,17 @@ def ingest(egress):
     """Range le fichier d'un enregistrement fini comme morceau de la consultation (une seule fois)."""
     from . import services
 
-    if egress.ingest_state or egress.status != "EGRESS_COMPLETE":
+    if egress.ingest_state or egress.status not in egress.INGESTIBLE_STATUSES:
         return
-    path = local_file_for(egress.location)
+    path = local_file_for(egress.location, egress.consultation.room_name)
     if path is None or not os.path.exists(path):
         _skip(egress, f"Fichier introuvable : {egress.location}")
+        return
+    if os.path.splitext(path)[1].lower() not in AUDIO_TRACK_EXTENSIONS:
+        # Piste vidéo (caméra, partage d'écran) : le jeton ne le permet pas, mais par prudence on ne la range
+        # jamais comme « audio » (elle ferait échouer la transcription à chaque essai).
+        _skip(egress, "Piste non audio : fichier effacé")
+        _remove_after_commit(path, egress.egress_id)
         return
     role = role_from_identity(egress.participant_identity)
     speaker = role if role in {"client", "humai"} else "unknown"
@@ -330,6 +428,19 @@ def ingest(egress):
     egress.recording_part = artifact.version
     egress.save(update_fields=["ingest_state", "recording_part", "updated_at"])
     _remove_after_commit(path, egress.egress_id)  # la copie rangée suffit : pas de double des données
+
+
+def discard(egress):
+    """Enregistrement en échec ou annulé : rien à transcrire, mais un fichier partiel a pu être écrit : il est effacé
+    (sinon il resterait sur le disque, hors de toute purge)."""
+    if egress.ingest_state:
+        return
+    path = local_file_for(egress.location, egress.consultation.room_name)
+    reason = f"Enregistrement {egress.status}"
+    if path and os.path.exists(path):
+        _remove_after_commit(path, egress.egress_id)
+        reason += " : fichier partiel effacé"
+    _skip(egress, reason)
 
 
 def _skip(egress, reason):
@@ -364,8 +475,10 @@ def handle_egress_info(info, *, start_transcription=True):
     egress = upsert_egress(info)
     if egress is None:
         return None
-    if egress.status == "EGRESS_COMPLETE":
+    if egress.status in egress.INGESTIBLE_STATUSES:
         ingest(egress)
+    elif egress.is_final:
+        discard(egress)
     if start_transcription and egress.is_final:
         from . import services
 
@@ -381,7 +494,7 @@ def sync_egresses(consultation, *, start_transcription=True) -> int:
         infos = _api().list_egress(consultation.room_name)
     except LiveKitUnavailable:
         logger.warning("Réconciliation impossible pour %s", consultation.room_name, exc_info=True)
-        return 0
+        infos = []  # on continue : passé le délai de grâce, la transcription part avec ce qui est arrivé
     for info in infos:
         with transaction.atomic():
             handle_egress_info(info, start_transcription=False)
@@ -390,6 +503,38 @@ def sync_egresses(consultation, *, start_transcription=True) -> int:
 
         services.maybe_start_transcription(consultation)
     return len(infos)
+
+
+def sweep_orphan_files() -> int:
+    """Efface les dossiers de pistes que plus rien n'attend : appel transcrit, en échec ou clos (piste arrivée après
+    coup, webhook perdu), ou salle inconnue. Ne touche jamais un appel en cours, coupé ou terminé sans transcription
+    (le fichier peut être la seule copie de l'audio : il reste récupérable), ni un dossier dont un fichier a bougé
+    depuis moins d'un délai de grâce. Renvoie le nombre de dossiers effacés."""
+    from .models import Consultation, Status
+
+    base = settings.LIVEKIT_RECORDINGS_DIR
+    if not (recording_enabled() and os.path.isdir(base)):
+        return 0
+    keep = {Status.IN_PROGRESS, Status.INTERRUPTED, Status.ENDED}
+    grace_s = settings.LIVEKIT_EGRESS_GRACE_S
+    removed = 0
+    for room_name in os.listdir(base):
+        folder = os.path.join(base, room_name)
+        try:
+            if not os.path.isdir(folder):
+                continue
+            c = Consultation.objects.filter(room_name=room_name).first()
+            if c and c.status in keep:
+                continue
+            times = [os.path.getmtime(os.path.join(folder, name)) for name in os.listdir(folder)]
+            if times and timezone.now().timestamp() - max(times) < grace_s:
+                continue
+        except OSError:  # fichier rangé entre-temps, dossier illisible : on verra au prochain passage
+            logger.warning("Dossier de pistes %s non examiné", folder, exc_info=True)
+            continue
+        remove_leftover_files(room_name)
+        removed += 1
+    return removed
 
 
 # --- Webhook ----------------------------------------------------------------------------------------------------
@@ -421,7 +566,27 @@ def handle_webhook(body: str, auth_header: str) -> str:
         if event.event == "room_finished":
             # Tout le monde est parti sans que l'appel soit terminé : c'est une coupure (reprise par /start/).
             consultation = Consultation.objects.filter(room_name=room_name, status=Status.IN_PROGRESS).first()
-            if consultation:
+            if consultation and _call_was_left(consultation, room_name, event.room.sid):
                 services.interrupt_consultation(consultation, None, reason="room_finished")
                 return "ok"
         return "ignored"
+
+
+def _call_was_left(consultation, room_name, room_sid="") -> bool:
+    """La fermeture de salle signifie-t-elle que les participants sont partis ?
+    Non s'il s'agit d'une salle déjà remplacée (identifiant différent de la salle actuelle, ou salle qui existe de
+    nouveau : notification en retard), ni si personne n'est jamais venu (salle fermée faute de participants :
+    l'appel reste ouvert, /join/ recrée la salle)."""
+    from .models import LiveKitWebhookEvent
+
+    if room_sid and consultation.room_sid and room_sid != consultation.room_sid:
+        return False
+
+    joined = LiveKitWebhookEvent.objects.filter(room_name=room_name, event="participant_joined",
+                                                received_at__gte=consultation.started_at).exists()
+    if not joined:
+        return False
+    try:
+        return not _api().room_exists(room_name)
+    except LiveKitUnavailable:
+        return True  # dans le doute : coupure (la reprise par /start/ reste possible)

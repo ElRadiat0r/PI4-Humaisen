@@ -16,7 +16,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from consultations import services
-from consultations.commun import Artifact, record_audit
+from consultations.commun import record_audit
 from consultations.models import Consultation, Status
 
 
@@ -45,9 +45,7 @@ class Command(BaseCommand):
                 total += len(recordings)
                 if essai_a_blanc:
                     continue
-                files = [(a.file.storage, a.file.name) for a in recordings]
-                Artifact.objects.filter(pk__in=[a.pk for a in recordings]).delete()
-                transaction.on_commit(lambda files=files: [storage.delete(name) for storage, name in files])
+                services.delete_artifacts(recordings)
                 record_audit(None, "consultation.audio_purged", c, reason="retention", days=days,
                              recordings=len(recordings))
         suffix = " (essai à blanc)" if essai_a_blanc else ""

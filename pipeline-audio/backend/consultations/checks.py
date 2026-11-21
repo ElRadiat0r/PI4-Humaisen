@@ -5,6 +5,9 @@ import os
 from django.conf import settings
 from django.core.checks import Error, Warning, register
 
+# Secret du serveur LiveKit de développement (deploy/livekit/livekit.yaml), public : jamais en production.
+DEV_LIVEKIT_SECRET = "humaisen-dev-secret-0123456789abcdef"
+
 
 @register()
 def livekit_config_checks(app_configs, **kwargs):
@@ -48,5 +51,12 @@ def pipeline_audio_deploy_checks(app_configs, **kwargs):
         issues.append(Warning(
             "LIVEKIT_URL est défini sans LIVEKIT_API_KEY / LIVEKIT_API_SECRET.",
             id="consultations.W003",
+        ))
+    if settings.LIVEKIT_API_SECRET == DEV_LIVEKIT_SECRET:
+        issues.append(Warning(
+            "LIVEKIT_API_SECRET est le secret public du serveur de développement : n'importe qui peut fabriquer des "
+            "jetons (écoute des appels) et de fausses notifications.",
+            hint="Générer une paire de clés (livekit-server generate-keys) et la passer par l'environnement.",
+            id="consultations.W004",
         ))
     return issues

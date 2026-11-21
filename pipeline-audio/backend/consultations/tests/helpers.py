@@ -31,6 +31,13 @@ def silent_wav(name="appel.wav", seconds=1):
     return SimpleUploadedFile(name, buf.getvalue(), content_type="audio/wav")
 
 
+# Réglages fixés : les tests ne dépendent pas du .env du développeur (mode celery, vrai serveur LiveKit...).
+# Une sous-classe peut en remplacer certains avec son propre @override_settings (Django fusionne, la sous-classe gagne).
+@override_settings(
+    STT_PROVIDER="fake", STT_LANGUAGE="fr", TRANSCRIPTION_MODE="sync", RECORDING_RETENTION_DAYS=0,
+    LIVEKIT_URL="", LIVEKIT_API_URL="", LIVEKIT_API_KEY="", LIVEKIT_API_SECRET="", LIVEKIT_EGRESS_DIR="",
+    LIVEKIT_RECORDINGS_DIR="",
+)
 class ConsultationTestCase(APITransactionTestCase):
     """Crée un dossier fictif : un client, un HumAI, un inconnu et un admin.
 
@@ -42,7 +49,7 @@ class ConsultationTestCase(APITransactionTestCase):
 
     def setUp(self):
         self._media = tempfile.mkdtemp()
-        self._override = override_settings(MEDIA_ROOT=self._media, STT_PROVIDER="fake")
+        self._override = override_settings(MEDIA_ROOT=self._media)
         self._override.enable()
         User = get_user_model()
         # Sans mot de passe (les tests s'authentifient par force_authenticate) : évite le hachage volontairement

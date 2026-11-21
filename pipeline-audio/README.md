@@ -13,7 +13,7 @@ de fond, et **transcript JSON versionné** que le compte rendu (P3a) consomme.
 | Transcrire en tâche asynchrone, fournisseur interchangeable | `consultations/tasks.py` (Celery + Redis), `consultations/stt/` |
 | Stocker enregistrements et transcripts, versionnés | `Artifact` `audio_recording` / `transcript`, checksum sha256 |
 | Gérer une coupure sans perdre l'audio | `/interrupt/` + reprise, une piste par connexion, morceaux conservés |
-| API testée | 94 tests (SQLite et PostgreSQL), doc : `docs/api-consultation.md` |
+| API testée | 149 tests (SQLite et PostgreSQL), doc : `docs/api-consultation.md` |
 
 Bonus déjà présents : **qui parle** (une piste enregistrée par participant : `client` / `humai`), **horodatage**
 de chaque segment avec le morceau et la seconde d'origine (pour réécouter l'extrait cité par le CR), **détection de
@@ -24,7 +24,8 @@ la langue** (`STT_LANGUAGE` vide).
 - Rien au client sans validation humaine : le client voit l'état de la consultation et rejoint l'appel, mais ne lit
   ni l'audio ni le transcript brut (réservés au HumAI et à l'admin). Il lira le CR publié.
 - Pas de consentement : appel possible, aucun enregistrement, aucun transcript. Consentement retiré : enregistrements
-  arrêtés, audio et transcripts effacés (`services.on_consent_withdrawn(projet)`, à appeler par T3).
+  arrêtés, audio et transcripts effacés, détecté tout seul à chaque enregistrement du dossier (code de T3, admin)
+  et revérifié à chaque requête.
 - Aucun nom réel envoyé à LiveKit (identités `client-12`, `humai-7`).
 - Chaque lecture du transcript et chaque téléchargement d'audio est journalisé (`AuditEvent`).
 - Uniquement des données fictives (`samples/`).
@@ -36,7 +37,7 @@ cd backend
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements-lock.txt
 python manage.py migrate
-python manage.py test                       # 94 tests, ~10 s
+python manage.py test                       # 149 tests, ~20 s
 python manage.py runserver
 ```
 

@@ -7,6 +7,7 @@ import os
 import shutil
 import tempfile
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 from unittest import mock
 
 from django.test import override_settings
@@ -31,20 +32,36 @@ class FakeLiveKit:
     def __init__(self):
         self.rooms = {}  # nom -> gabarit d'enregistrement (None = pas d'enregistrement)
         self.deleted, self.stopped, self.egresses = [], [], []
-        self.down = False
+        self.down = False  # serveur injoignable : toutes les requêtes échouent
+        self.created, self.sids = 0, {}
 
-    def create_room(self, name, egress_filepath=None):
+    def _check(self):
         if self.down:
             raise LiveKitUnavailable("serveur arrêté")
-        self.rooms.setdefault(name, egress_filepath)
+
+    def create_room(self, name, egress_filepath=None):
+        self._check()
+        if name not in self.rooms:  # comme LiveKit : sans effet sur une salle existante (même identifiant)
+            self.rooms[name] = egress_filepath
+            self.created += 1
+            self.sids[name] = f"RM_{self.created}"
+        return SimpleNamespace(name=name, sid=self.sids[name])
 
     def delete_room(self, name):
+        self._check()
         self.deleted.append(name)
+        self.rooms.pop(name, None)
+
+    def room_exists(self, name):
+        self._check()
+        return name in self.rooms
 
     def list_egress(self, room_name):
+        self._check()
         return [e for e in self.egresses if e.room_name == room_name]
 
     def stop_egress(self, egress_id):
+        self._check()
         self.stopped.append(egress_id)
 
 
@@ -52,13 +69,13 @@ def ns(dt):
     return int(dt.timestamp() * 1e9)
 
 
-@override_settings(LIVEKIT_URL="ws://livekit.test:7880", LIVEKIT_API_URL="http://livekit.test:7880",
-                   LIVEKIT_API_KEY=KEY, LIVEKIT_API_SECRET=SECRET, LIVEKIT_EGRESS_DIR="/out")
 class LiveKitTestCase(ConsultationTestCase):
     def setUp(self):
         super().setUp()
         self.recordings_dir = tempfile.mkdtemp()
-        self._lk_override = override_settings(LIVEKIT_RECORDINGS_DIR=self.recordings_dir)
+        self._lk_override = override_settings(
+            LIVEKIT_URL="ws://livekit.test:7880", LIVEKIT_API_URL="http://livekit.test:7880", LIVEKIT_API_KEY=KEY,
+            LIVEKIT_API_SECRET=SECRET, LIVEKIT_EGRESS_DIR="/out", LIVEKIT_RECORDINGS_DIR=self.recordings_dir)
         self._lk_override.enable()
         self.lk = FakeLiveKit()
         self._patch = mock.patch("consultations.livekit._api", return_value=self.lk)
@@ -78,9 +95,9 @@ class LiveKitTestCase(ConsultationTestCase):
         self.post(cid, "start")
         return cid, Consultation.objects.get(pk=cid).room_name
 
-    def egress(self, room, egress_id, who, status="EGRESS_ACTIVE", started=T0, write_file=True):
+    def egress(self, room, egress_id, who, status="EGRESS_ACTIVE", started=T0, write_file=True, ext=".ogg"):
         """Informations d'enregistrement telles que LiveKit les envoie ; écrit le fichier si l'enregistrement est fini."""
-        filename = f"{room}/{who}__TR_{egress_id}__{started:%Y-%m-%dT%H%M%S}.ogg"
+        filename = f"{room}/{who}__TR_{egress_id}__{started:%Y-%m-%dT%H%M%S}{ext}"
         location = f"/out/{filename}"
         if status == "EGRESS_COMPLETE" and write_file:
             path = os.path.join(self.recordings_dir, *filename.split("/"))
@@ -96,17 +113,23 @@ class LiveKitTestCase(ConsultationTestCase):
             file_results=[api.FileInfo(filename=filename, location=location, started_at=ns(started))],
         )
 
-    def webhook(self, event_name, event_id, *, egress_info=None, room=None, secret=SECRET):
+    def webhook(self, event_name, event_id, *, egress_info=None, room=None, room_sid="", secret=SECRET):
         event = api.WebhookEvent(event=event_name, id=event_id, created_at=1)
         if egress_info is not None:
             event.egress_info.CopyFrom(egress_info)
         if room is not None:
-            event.room.CopyFrom(api.Room(name=room))
+            event.room.CopyFrom(api.Room(name=room, sid=room_sid))
         body = MessageToJson(event)
         digest = base64.b64encode(hashlib.sha256(body.encode()).digest()).decode()
         token = api.AccessToken(KEY, secret).with_sha256(digest).to_jwt()
         return self.client.generic("POST", "/api/webhooks/livekit/", body, content_type="application/webhook+json",
                                    HTTP_AUTHORIZATION=token)
+
+    def everyone_leaves(self, room, n=1):
+        """Quelqu'un est entré, puis tout le monde est parti : LiveKit ferme la salle et le dit."""
+        self.webhook("participant_joined", f"EV_join_{n}", room=room)
+        self.lk.rooms.pop(room, None)
+        return self.webhook("room_finished", f"EV_finished_{n}", room=room)
 
     def source_files(self):
         return [f for _, _, files in os.walk(self.recordings_dir) for f in files]
@@ -206,7 +229,7 @@ class WebhookTests(LiveKitTestCase):
 
     def test_everyone_left_without_ending_is_an_interruption(self):
         cid, room = self.started_call()
-        self.webhook("room_finished", "EV_1", room=room)
+        self.everyone_leaves(room)
         self.assertEqual(Consultation.objects.get(pk=cid).status, "interrupted")
         self.assertEqual(self.post(cid, "start").data["status"], "in_progress")  # reprise
 

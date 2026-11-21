@@ -2,17 +2,22 @@
 
 import hashlib
 import json
+import logging
 import os
 import tempfile
 from contextlib import contextmanager
+from datetime import timedelta
 
 from django.conf import settings
 from django.core.files.base import ContentFile
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from .commun import Artifact, project_allows_recording, record_audit
 from .models import Consultation, Status
+
+logger = logging.getLogger(__name__)
 
 RECORDING = "audio_recording"
 TRANSCRIPT = "transcript"
@@ -102,6 +107,7 @@ def start_consultation(consultation, actor) -> Consultation:
         record_audit(actor, "consultation.started", c, recording_allowed=c.recording_allowed)
     from . import livekit
 
+    # Consentement donné pendant la coupure : la salle existante n'enregistre pas, elle est remplacée (ensure_room).
     livekit.on_call_started(c)
     return c
 
@@ -126,15 +132,20 @@ def interrupt_consultation(consultation, actor, reason="manual") -> Consultation
     return c
 
 
-def end_consultation(consultation, actor, reason="manual") -> Consultation:
+def end_consultation(consultation, actor, reason="manual", *, unchanged_before=None) -> Consultation:
     """Termine l'appel. Sans consentement : clôture sans enregistrement. Sinon : transcription dès que l'audio
-    est là (tout de suite s'il est déjà reçu, sinon à l'arrivée du dernier enregistrement)."""
+    est là (tout de suite s'il est déjà reçu, sinon à l'arrivée du dernier enregistrement).
+
+    `unchanged_before` (fin automatique) : ne fait rien si l'appel a changé d'état depuis cette heure (repris entre
+    la recherche et le verrou)."""
     from . import livekit
 
     # 1. L'appel est terminé en base d'abord : la notification « salle fermée » qui suivra ne sera pas prise
     #    pour une coupure.
     with transaction.atomic():
         c = locked(consultation)
+        if unchanged_before is not None and not _abandoned(c, unchanged_before):
+            return c
         c.transition_to(Status.ENDED)
         c.ended_at = timezone.now()
         enforce_consent(c, actor)  # consentement retiré pendant l'appel : on efface et on clôt
@@ -146,6 +157,33 @@ def end_consultation(consultation, actor, reason="manual") -> Consultation:
     livekit.close_room(c)
     # 3. Transcrire tout de suite si l'audio est là et que plus rien n'est attendu (sinon : à l'arrivée du dernier).
     return maybe_start_transcription(c, actor)
+
+
+CALL_STATES = {Status.IN_PROGRESS, Status.INTERRUPTED}
+
+
+def _abandoned(c, limit) -> bool:
+    return c.status in CALL_STATES and (c.status_changed_at or c.updated_at) < limit
+
+
+def end_abandoned_calls(*, dry_run=False) -> list[tuple[str, str]]:
+    """Termine les appels laissés ouverts : coupure jamais reprise ni terminée (participants partis en fermant
+    l'onglet), ou appel « en cours » depuis plus que la durée maximale. Sans cela, ils ne seraient jamais transcrits
+    ni purgés. L'audio déjà reçu est transcrit normalement. Renvoie (id, raison)."""
+    now = timezone.now()
+    rules = [
+        (Status.INTERRUPTED, settings.CALL_INTERRUPTED_TIMEOUT_S, "abandoned_after_interruption"),
+        (Status.IN_PROGRESS, settings.CALL_MAX_DURATION_S, "max_duration"),
+    ]
+    done = []
+    for state, seconds, reason in rules:
+        limit = now - timedelta(seconds=seconds)
+        stale = Q(status_changed_at__lt=limit) | Q(status_changed_at__isnull=True, updated_at__lt=limit)
+        for pk in Consultation.objects.filter(stale, status=state).values_list("pk", flat=True):
+            done.append((str(pk), reason))
+            if not dry_run:
+                end_consultation(pk, None, reason=reason, unchanged_before=limit)
+    return done
 
 
 def transcription_can_start(c) -> bool:
@@ -193,6 +231,8 @@ def add_recording(consultation, uploaded_file, actor, *, source="upload", speake
             refused = True
         elif c.status not in UPLOAD_STATES:
             raise NotAllowedInState(f"Dépôt d'enregistrement impossible à l'état {c.status}")
+        elif source == "upload" and recordings_of(c).count() >= settings.RECORDING_MAX_PARTS:
+            raise InvalidRecording(f"Nombre maximal de morceaux atteint ({settings.RECORDING_MAX_PARTS})")
         else:
             artifact = _store_recording(c, uploaded_file, actor, source, speaker, started_at, extra_provenance)
             if auto_transcribe and c.status == Status.ENDED and transcription_can_start(c):
@@ -293,19 +333,17 @@ def enforce_consent(c, actor) -> bool:
     if not (c.recording_allowed or artifacts):
         return False
 
-    files = [(a.file.storage, a.file.name) for a in artifacts]
-    Artifact.objects.filter(pk__in=[a.pk for a in artifacts]).delete()
-    # Les fichiers ne sont effacés qu'une fois l'effacement des lignes validé (jamais de ligne sans fichier).
-    transaction.on_commit(lambda: [storage.delete(name) for storage, name in files])
+    delete_artifacts(artifacts)
 
     if c.room_name:
         from . import livekit
 
-        room_name, in_call = c.room_name, c.status in {Status.IN_PROGRESS, Status.INTERRUPTED}
+        pk, room_name, in_call = c.pk, c.room_name, c.status in {Status.IN_PROGRESS, Status.INTERRUPTED}
 
         def stop_livekit():
-            if in_call:  # arrêter les enregistrements et la salle qui les déclenche
-                livekit.stop_recordings(room_name)
+            # Arrêter les enregistrements et la salle qui les déclenche ; LiveKit injoignable : à refaire.
+            if in_call and not livekit.stop_recordings(room_name):
+                Consultation.objects.filter(pk=pk).update(livekit_stop_pending=True)
             livekit.remove_leftover_files(room_name)  # pistes écrites mais pas (encore) rangées
 
         transaction.on_commit(stop_livekit)
@@ -320,15 +358,50 @@ def enforce_consent(c, actor) -> bool:
     return True
 
 
+def delete_artifacts(artifacts):
+    """Supprime les lignes, puis les fichiers une fois l'effacement des lignes validé (jamais de ligne sans fichier).
+    Un fichier impossible à effacer (ouvert ailleurs, stockage indisponible) est signalé sans bloquer les autres."""
+    files = [(a.file.storage, a.file.name) for a in artifacts]
+    Artifact.objects.filter(pk__in=[a.pk for a in artifacts]).delete()
+
+    def remove():
+        for storage, name in files:
+            try:
+                storage.delete(name)
+            except Exception:
+                logger.error("Fichier %s non effacé : à supprimer à la main", name, exc_info=True)
+
+    transaction.on_commit(remove)
+
+
 def on_consent_withdrawn(project, actor=None) -> int:
-    """À appeler par T3 juste après avoir enregistré le retrait du consentement dans le dossier.
-    Efface enregistrements et transcripts de toutes les consultations du dossier. Renvoie le nombre touché."""
+    """Efface enregistrements et transcripts de toutes les consultations du dossier dont le consentement est retiré.
+    Appelée automatiquement à chaque enregistrement d'un dossier sans consentement (signals.py) ; T3 peut aussi
+    l'appeler directement. Une consultation en erreur n'empêche pas de traiter les suivantes. Renvoie le nombre touché.
+    """
+    ids = list(Consultation.objects.filter(appointment__project=project).values_list("pk", flat=True))
+    with_data = Artifact.objects.filter(owner_type=OWNER_TYPE, owner_id__in=ids, type__in=[RECORDING, TRANSCRIPT])
+    candidates = Consultation.objects.filter(
+        Q(recording_allowed=True) | Q(pk__in=with_data.values("owner_id")), pk__in=ids
+    ).values_list("pk", flat=True)
     touched = 0
-    for pk in Consultation.objects.filter(appointment__project=project).values_list("pk", flat=True):
-        with transaction.atomic():
-            if enforce_consent(locked(pk), actor):
-                touched += 1
+    for pk in list(candidates):
+        try:
+            with transaction.atomic():
+                if enforce_consent(locked(pk), actor):
+                    touched += 1
+        except Exception:
+            logger.exception("Retrait du consentement : consultation %s non traitée", pk)
     return touched
+
+
+def refresh_consent(consultation, actor) -> bool:
+    """Relit le consentement avant de servir la consultation : s'il a été retiré sans que le module soit prévenu,
+    l'effacement a lieu maintenant (rien n'est servi). Renvoie True si quelque chose a été effacé."""
+    if project_allows_recording(consultation.project):
+        return False
+    with transaction.atomic():
+        return enforce_consent(locked(consultation), actor)
 
 
 # --- Transcription ----------------------------------------------------------------------------------------------
@@ -339,7 +412,7 @@ def request_transcription(consultation, actor) -> Consultation:
     refused = False
     with transaction.atomic():
         c = locked(consultation)
-        if enforce_consent(c, actor):
+        if enforce_consent(c, actor) or not project_allows_recording(c.project):
             refused = True
         else:
             if c.status not in TRANSCRIBE_STATES:

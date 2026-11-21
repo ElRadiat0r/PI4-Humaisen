@@ -15,12 +15,25 @@ pip install -r requirements-lock.txt               # versions exactes testées (
 python manage.py migrate
 python manage.py createsuperuser
 python manage.py runserver
-python manage.py test                              # 94 tests, ~10 s, sans Redis, LiveKit ni modèle
+python manage.py test                              # 149 tests, ~20 s, sans Redis, LiveKit ni modèle
 ```
+
+Les tests fixent eux-mêmes leurs réglages : un `.env` de développement (mode celery, vrai LiveKit) ne les change pas.
 
 `manage.py` active le mode debug par défaut (développement). Ailleurs (`wsgi.py`, worker Celery), le debug est coupé
 par défaut et `DJANGO_SECRET_KEY` est **obligatoire** : sans elle, le démarrage échoue. Variables :
-`backend/.env.example`. Avant une mise en production : `python manage.py check --deploy`.
+`backend/.env.example`. Avant une mise en production : `python manage.py check --deploy`, et `DJANGO_HTTPS=1`
+derrière le proxy HTTPS (redirection, cookies sécurisés, HSTS ; le proxy doit fixer `X-Forwarded-Proto`). Le webhook
+LiveKit (`/api/webhooks/`) n'est pas redirigé : il arrive souvent en http interne, et une redirection le perdrait.
+
+Tâches à lancer régulièrement (cron toutes les 5 min, ou Celery beat ; `purger_audio` une fois par jour) :
+
+```bash
+python manage.py synchroniser_livekit          # webhooks perdus, arrêts d'enregistrement à refaire, pistes orphelines
+python manage.py terminer_appels_abandonnes    # coupures jamais reprises (30 min), appels de plus de 6 h
+python manage.py relancer_transcriptions       # transcriptions bloquées (worker perdu)
+python manage.py purger_audio                  # durée de conservation (désactivée tant qu'elle n'est pas fixée)
+```
 
 Base : SQLite sans `POSTGRES_DB` (dev rapide), sinon PostgreSQL :
 
@@ -28,6 +41,9 @@ Base : SQLite sans `POSTGRES_DB` (dev rapide), sinon PostgreSQL :
 docker compose up -d postgres                      # POSTGRES_HOST_PORT=55432 si 5432 est déjà pris
 POSTGRES_DB=humaisen POSTGRES_USER=humaisen POSTGRES_PASSWORD=humaisen-dev python manage.py test
 ```
+
+`POSTGRES_HOST` vaut `127.0.0.1` par défaut, pas `localhost` : sous Windows, `localhost` essaie d'abord `::1`, où le
+conteneur (qui n'écoute que sur 127.0.0.1) ne répond pas, et chaque connexion attend une minute.
 
 Les tests de concurrence (verrous) ne tournent que sur PostgreSQL : SQLite ignore `select_for_update`.
 
@@ -74,11 +90,17 @@ python manage.py runserver 0.0.0.0:8000            # le webhook arrive de Docker
 Puis ouvrir `http://localhost:8000/test-appel/` (connecté dans `/admin/` avec le compte du HumAI ; une fenêtre privée
 avec celui du client). Sous Linux, rendre `deploy/livekit/recordings` inscriptible par l'egress (`chmod 777`).
 Sous Git Bash, `export MSYS2_ENV_CONV_EXCL=LIVEKIT_EGRESS_DIR`, sinon `/out` est réécrit en chemin Windows (le
-contrôle `consultations.E001` le signale au démarrage).
+contrôle `consultations.E001` le signale au démarrage). Les services du `docker-compose.yml` n'écoutent que sur
+`127.0.0.1` : les clés et mots de passe de dev sont publics (`check --deploy` signale le secret LiveKit de dev, W004).
 
-Vérifié de bout en bout le 2026-11-20 : serveur LiveKit et egress réels, deux participants simulés
-(`lk room join --publish piste.ogg`), deux pistes rangées avec leur locuteur, transcription faster-whisper dans
-l'ordre réel ; et transcription par un vrai worker Celery.
+Vérifié de bout en bout :
+- 2026-11-20 : serveur LiveKit et egress réels, deux participants simulés (`lk room join --publish piste.ogg`), deux
+  pistes rangées avec leur locuteur, transcription faster-whisper dans l'ordre réel ; vrai worker Celery.
+- 2026-11-21, après l'audit : deux participants réels (SDK Python `livekit`) connectés **avec les jetons donnés par
+  Django** ; la caméra du client est refusée par le serveur, seules les deux pistes audio sont enregistrées ; tout le
+  monde part sans `/end/` → `room_finished` → `interrupted` (vérification réelle `list_rooms`) ; reprise, fin,
+  transcription faster-whisper dans l'ordre réel ; vue client sans `last_error`, transcript refusé au client (403) ;
+  dossier de l'egress vide. LiveKit arrêté → `LiveKitUnavailable` (erreur réseau réelle bien reconnue).
 
 ## Organisation du code
 
@@ -94,7 +116,9 @@ l'ordre réel ; et transcription par un vrai worker Celery.
 | `consultations/views.py` | API REST, webhook, page de test |
 | `consultations/checks.py` | Contrôles de configuration (`check`, `check --deploy`) |
 | `consultations/commun.py` | **Seul** accès au modèle commun (aujourd'hui `commun_provisoire`) et lecture du consentement |
-| `consultations/management/commands/` | `relancer_transcriptions`, `synchroniser_livekit`, `purger_audio` |
+| `consultations/signals.py` | Retrait du consentement détecté à chaque enregistrement d'un dossier (code de T3, admin) |
+| `consultations/uploads.py` | Limite de taille des dépôts, appliquée avant de recevoir le fichier |
+| `consultations/management/commands/` | `synchroniser_livekit`, `terminer_appels_abandonnes`, `relancer_transcriptions`, `purger_audio` |
 | `commun_provisoire/` | **Provisoire** : Project, Appointment, Artifact, AuditEvent minimaux, en attendant T3 |
 
 ## Choix techniques
@@ -104,20 +128,38 @@ l'ordre réel ; et transcription par un vrai worker Celery.
   qu'un mixage : on sait qui parle sans diarisation, et chaque fichier porte son heure de début réelle, ce qui permet
   de remettre les répliques dans l'ordre. Une reconnexion produit une nouvelle piste, donc une coupure ne perd rien.
 - **La salle n'est créée que par Django** (`room.auto_create: false`) : c'est elle qui porte l'enregistrement ; un
-  participant ne peut pas recréer une salle sans enregistrement en se reconnectant.
+  participant ne peut pas recréer une salle sans enregistrement en se reconnectant. Le jeton ne permet de publier
+  que le micro (une caméra serait enregistrée elle aussi) ; par prudence, une piste qui n'est pas de l'audio n'est
+  jamais rangée.
+- **Coupure ou abandon** : `room_finished` ne vaut coupure que si quelqu'un est entré dans la salle (sinon le client
+  en retard pourrait ne plus entrer) et si la salle n'existe pas de nouveau (notification en retard). Une coupure
+  jamais reprise, ou un appel interminable, est terminé par `terminer_appels_abandonnes` : rien ne reste ouvert
+  indéfiniment (ni transcription manquée, ni audio jamais purgé).
 - **Webhooks non garantis** (documentation LiveKit) : chaque notification est dédoublonnée par son identifiant,
   une notification « en cours » arrivée après la fin d'une piste est ignorée, et l'état des enregistrements est relu
   chez LiveKit à `/end/` et par `synchroniser_livekit`. Après `/end/`, une piste encore attendue l'est au plus
-  `LIVEKIT_EGRESS_GRACE_S` (15 min) ; ensuite on transcrit ce qui est arrivé. Si aucune piste n'est utilisable, la
-  consultation reste `ended` avec un message dans `last_error`, et le dépôt manuel reste possible.
-- **Aucun fichier audio orphelin** : une piste non rangée (arrivée trop tard, refusée) est effacée du dossier de
-  l'egress ; un retrait de consentement efface aussi les pistes pas encore notifiées et supprime la salle (qui porte
-  la consigne d'enregistrement) pour qu'aucune piste republiée ne soit réenregistrée.
+  `LIVEKIT_EGRESS_GRACE_S` (15 min), **même si LiveKit reste injoignable** ; ensuite on transcrit ce qui est arrivé.
+  Une piste arrêtée par la limite de durée de LiveKit est gardée (son audio est complet jusque-là). Si aucune piste
+  n'est utilisable, la consultation reste `ended` avec un message dans `last_error`, et le dépôt manuel reste possible.
+- **Pas de fichier audio laissé à l'abandon** : une piste non rangée (arrivée trop tard, refusée, en échec, vidéo)
+  est effacée du dossier de l'egress ; `synchroniser_livekit` balaie aussi les dossiers que plus rien n'attend
+  (appel transcrit, en échec ou clos ; salle inconnue). Il ne touche jamais un appel en cours, coupé ou terminé sans
+  transcription : le fichier peut être la seule copie de l'audio (webhooks perdus et LiveKit en panne à la fin) et
+  reste récupérable à la main. La base retient si la salle ouverte enregistre et son identifiant LiveKit : une salle
+  à la mauvaise consigne est remplacée au `/join/` suivant, et une notification d'une salle remplacée est
+  reconnue. Un retrait de consentement efface les pistes pas encore notifiées et supprime la salle (qui porte
+  la consigne d'enregistrement) pour qu'aucune piste republiée ne soit réenregistrée ; si LiveKit est injoignable à
+  ce moment, l'arrêt est refait (`synchroniser_livekit`) et `/join/` est refusé en attendant. Limite : un fichier
+  qu'on ne peut pas effacer (ouvert par un autre programme, stockage en panne) est signalé dans les journaux
+  (niveau ERROR) et reste à effacer à la main.
 - **Téléchargement sûr** : un enregistrement est toujours servi en pièce jointe avec un type audio déduit de
   l'extension, jamais celui déclaré à l'envoi.
-- **Consentement** lu à un seul endroit (`commun.project_allows_recording`) et appliqué partout : démarrage, reprise,
-  dépôt, fin, avant et après la transcription. Retiré : enregistrements arrêtés, audio et transcripts effacés
-  (fichiers compris, après validation en base), consultation close. T3 appelle `services.on_consent_withdrawn(projet)`.
+- **Consentement** lu à un seul endroit (`commun.project_allows_recording`) et appliqué partout : à chaque requête de
+  l'API (lectures comprises), à la création de la salle (relu juste après, contre un retrait simultané), au dépôt, à
+  la fin, avant et après la transcription. Retiré : enregistrements arrêtés, audio et transcripts effacés (fichiers
+  compris, après validation en base), consultation close. Le retrait est détecté **tout seul** à chaque
+  enregistrement d'un dossier sans consentement (`signals.py` : code de T3, admin Django) ; T3 n'a rien à brancher
+  (`services.on_consent_withdrawn(projet)` reste disponible). Une consultation en erreur n'empêche pas les autres.
 - **Fournisseur de transcription interchangeable** : le module ne connaît que `get_provider().transcribe(path,
   language)`. La passerelle de P2 sera un adaptateur de plus (il peut lire le fichier et l'envoyer à un service distant).
 - **Stockage** : tout passe par `default_storage` ; un stockage S3 (django-storages) se branche dans `STORAGES`.
@@ -150,7 +192,10 @@ Messages prêts à envoyer (brouillons, dépôt personnel seulement) : `docs/mes
 |---|---|---|
 | Modèles `Project`, `Appointment`, `Artifact`, `AuditEvent` | T3 | Stubs dans `commun_provisoire/`. Remplacement : `consultations/commun.py` uniquement, puis régénérer les migrations de `consultations` |
 | Forme des consentements (client **et HumAI**) | T3 | Lu à un seul endroit : `commun.project_allows_recording()` ; aujourd'hui seul le client consent |
-| Appel de `on_consent_withdrawn()` au retrait du consentement | T3 | À brancher dans leur code de dossier |
+| Retrait du consentement | T3 | Détecté tout seul (signal sur l'enregistrement du dossier) : à confirmer que le consentement est bien porté par le dossier |
+| Journal d'audit et fichiers modifiables dans l'admin | T3 | `AuditEvent` / `Artifact` en lecture seule dans l'admin (leurs modèles) |
+| Sens de `is_staff` (= admin : voit toutes les consultations) | T3 / P4 | À confirmer, ou passer à un groupe / une permission dédiée |
+| HTTPS, limite de taille au proxy, Redis avec mot de passe, tâches régulières | déploiement | `DJANGO_HTTPS=1` prêt ; voir « Lancer en local » |
 | Lien `Artifact` → objet propriétaire | T3 / P3b | Proposé : `owner_type` + `owner_id` (générique) |
 | Format du transcript (contrat v1) | P3a | Schéma + 3 exemples dans `samples/transcripts/` |
 | Interface `TranscriptionProvider` / `TranscriptResult` | P2 | `consultations/stt/base.py`, à aligner sur sa passerelle |

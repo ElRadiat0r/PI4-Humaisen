@@ -10,9 +10,10 @@ from rest_framework.parsers import MultiPartParser
 from rest_framework.response import Response
 
 from . import livekit, services
+from .uploads import MaxSizeUploadHandler, upload_too_large
 from .commun import record_audit
 from .models import InvalidTransition
-from .permissions import ALL_ROLES, STAFF_ROLES, RoleNotAllowed, require_role, visible_appointments, visible_consultations
+from .permissions import ALL_ROLES, CLIENT, STAFF_ROLES, RoleNotAllowed, require_role, visible_appointments, visible_consultations
 from .serializers import ConsultationCreateSerializer, ConsultationSerializer, RecordingSerializer
 
 
@@ -24,6 +25,14 @@ class ConsultationViewSet(viewsets.GenericViewSet):
     """API de consultation. Exemples de requêtes et réponses : docs/api-consultation.md."""
 
     serializer_class = ConsultationSerializer
+
+    def dispatch(self, request, *args, **kwargs):
+        # Dépôt d'audio : taille vérifiée AVANT de lire le corps (l'authentification le lirait en entier).
+        if request.method == "POST" and request.path.rstrip("/").endswith("/recording"):
+            if upload_too_large(request):
+                return JsonResponse({"code": "invalid_recording", "detail": "Fichier trop volumineux"}, status=413)
+            request.upload_handlers.insert(0, MaxSizeUploadHandler(request))
+        return super().dispatch(request, *args, **kwargs)
 
     def get_queryset(self):
         # Une consultation hors de mes droits répond 404 (on ne révèle pas son existence).
@@ -53,12 +62,17 @@ class ConsultationViewSet(viewsets.GenericViewSet):
         """La consultation de l'URL (404 si invisible), après contrôle du rôle (403 si insuffisant)."""
         consultation = self.get_object()
         self.role = require_role(self.request.user, consultation, allowed)
+        # Consentement retiré sans que le module ait été prévenu : on efface avant de servir quoi que ce soit.
+        services.refresh_consent(consultation, self.request.user)
         return consultation
 
     def _body(self, consultation):
         consultation.refresh_from_db()
         body = ConsultationSerializer(consultation).data
         body["my_role"] = self.role
+        if self.role == CLIENT:
+            # Message technique (chemins du serveur, noms de fichiers) : réservé au HumAI et à l'admin.
+            body["last_error"] = ""
         return body
 
     def _reply(self, consultation, http_status=status.HTTP_200_OK):
@@ -106,6 +120,8 @@ class ConsultationViewSet(viewsets.GenericViewSet):
     def recording(self, request, pk=None):
         consultation = self._consultation(STAFF_ROLES)
         uploaded = request.FILES.get("file")
+        if uploaded is None and getattr(request._request, "upload_too_large", False):
+            return _error("invalid_recording", "Fichier trop volumineux", status.HTTP_413_REQUEST_ENTITY_TOO_LARGE)
         if uploaded is None:
             raise ValidationError({"file": "Fichier audio requis (champ « file »)."})
         services.add_recording(consultation, uploaded, request.user)
@@ -143,7 +159,7 @@ class ConsultationViewSet(viewsets.GenericViewSet):
     def transcript(self, request, pk=None):
         consultation = self._consultation(STAFF_ROLES)
         version = request.query_params.get("version")
-        if version is not None and not version.isdigit():
+        if version is not None and not (version.isascii() and version.isdigit()):  # « ² » est un isdigit()
             raise ValidationError({"version": "Entier attendu."})
         document = services.load_transcript(consultation, int(version) if version is not None else None)
         if document is None:
@@ -159,7 +175,11 @@ def livekit_webhook(request):
     if not livekit.enabled():
         raise Http404()
     try:
-        result = livekit.handle_webhook(request.body.decode("utf-8"), request.headers.get("Authorization", ""))
+        body = request.body.decode("utf-8")
+    except UnicodeDecodeError:
+        return JsonResponse({"code": "invalid_body", "detail": "Corps de notification illisible."}, status=400)
+    try:
+        result = livekit.handle_webhook(body, request.headers.get("Authorization", ""))
     except livekit.InvalidWebhook:
         return JsonResponse({"code": "invalid_signature", "detail": "Signature LiveKit invalide."}, status=401)
     return JsonResponse({"result": result})

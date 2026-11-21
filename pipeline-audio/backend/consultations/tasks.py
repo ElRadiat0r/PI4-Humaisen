@@ -104,7 +104,11 @@ def run_transcription(consultation_id, *, mark_failed=True):
         parts = []
         for recording in recordings:
             with services.local_path(recording) as path:
-                parts.append((recording, provider.transcribe(path, language=settings.STT_LANGUAGE)))
+                try:
+                    result = provider.transcribe(path, language=settings.STT_LANGUAGE)
+                except PermanentTranscriptionError as exc:  # dire quel morceau pose problème
+                    raise PermanentTranscriptionError(f"Morceau {recording.version} : {exc}") from exc
+                parts.append((recording, result))
         document = build_transcript_document(c, c.transcript_version + 1, parts, timezone.now())
     except PermanentTranscriptionError as exc:
         logger.exception("Échec définitif de transcription pour %s", consultation_id)
@@ -117,22 +121,30 @@ def run_transcription(consultation_id, *, mark_failed=True):
         fail_transcription(c.id, str(exc))
         return
 
-    with transaction.atomic():
-        c = services.locked(c)
-        if c.status != Status.TRANSCRIBING:  # une autre exécution est passée avant
-            return
-        if services.enforce_consent(c, None):  # consentement retiré pendant la transcription
-            return
-        services.save_transcript(c, document)
-        c.transcript_version = document["version"]
-        c.last_error = ""
-        c.transition_to(Status.TRANSCRIBED)
-        c.save()
-        elapsed = round(time.monotonic() - began, 2)
-        audio = document["duration_s"]
-        record_audit(None, "consultation.transcribed", c, version=c.transcript_version, elapsed_s=elapsed,
-                     stt_provider=document["stt_provider"], audio_duration_s=audio, attempts=attempts,
-                     realtime_factor=round(elapsed / audio, 3) if audio else None)
+    elapsed = round(time.monotonic() - began, 2)
+    try:
+        with transaction.atomic():
+            c = services.locked(c)
+            if c.status != Status.TRANSCRIBING:  # une autre exécution est passée avant
+                return
+            if services.enforce_consent(c, None):  # consentement retiré pendant la transcription
+                return
+            document["version"] = c.transcript_version + 1  # relu sous verrou : jamais deux fois le même numéro
+            services.save_transcript(c, document)
+            c.transcript_version = document["version"]
+            c.last_error = ""
+            c.transition_to(Status.TRANSCRIBED)
+            c.save()
+            audio = document["duration_s"]
+            record_audit(None, "consultation.transcribed", c, version=c.transcript_version, elapsed_s=elapsed,
+                         stt_provider=document["stt_provider"], audio_duration_s=audio, attempts=attempts,
+                         realtime_factor=round(elapsed / audio, 3) if audio else None)
+    except Exception as exc:  # stockage indisponible... : pas de consultation laissée « en cours » sans raison
+        if not mark_failed:
+            raise
+        logger.exception("Enregistrement du transcript impossible pour %s", consultation_id)
+        fail_transcription(consultation_id, f"Enregistrement du transcript impossible : {exc}")
+        return
     logger.info("Consultation %s transcrite (v%s) en %ss", c.id, c.transcript_version, elapsed)
 
 

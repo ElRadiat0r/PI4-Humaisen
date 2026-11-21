@@ -1,5 +1,5 @@
 # Services de développement du module pipeline audio (proposition, à fusionner avec celui de T3).
-# Les mots de passe et clés ci-dessous ne servent qu'en local.
+# Les mots de passe et clés ci-dessous ne servent qu'en local : tous les ports n'écoutent que sur 127.0.0.1.
 #
 #   docker compose up -d redis postgres          # file de tâches + base
 #   docker compose --profile livekit up -d       # + appel en direct et enregistrement par participant
@@ -8,7 +8,7 @@
 services:
   redis:
     image: redis:7-alpine
-    ports: ["${REDIS_HOST_PORT:-6379}:6379"]
+    ports: ["127.0.0.1:${REDIS_HOST_PORT:-6379}:6379"]   # sans mot de passe : jamais exposé au réseau
 
   postgres:
     image: postgres:17-alpine
@@ -16,7 +16,7 @@ services:
       POSTGRES_DB: humaisen
       POSTGRES_USER: humaisen
       POSTGRES_PASSWORD: humaisen-dev
-    ports: ["${POSTGRES_HOST_PORT:-5432}:5432"]
+    ports: ["127.0.0.1:${POSTGRES_HOST_PORT:-5432}:5432"]
     volumes: ["pgdata:/var/lib/postgresql/data"]
 
   livekit:
@@ -24,7 +24,8 @@ services:
     image: livekit/livekit-server:v1.9
     command: --config /etc/livekit.yaml
     volumes: ["./deploy/livekit/livekit.yaml:/etc/livekit.yaml:ro"]
-    ports: ["7880:7880", "7881:7881", "7882:7882/udp"]
+    # Clés de dev publiques : le serveur n'écoute que sur cette machine.
+    ports: ["127.0.0.1:7880:7880", "127.0.0.1:7881:7881", "127.0.0.1:7882:7882/udp"]
     extra_hosts: ["host.docker.internal:host-gateway"]  # webhook vers Django sur l'hôte (utile sous Linux)
     depends_on: [redis]
 

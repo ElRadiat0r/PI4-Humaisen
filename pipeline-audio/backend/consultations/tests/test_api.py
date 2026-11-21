@@ -188,7 +188,8 @@ class NoConsentTests(ConsultationTestCase):
         self.assertEqual(r.data["status"], "closed_no_recording")
 
         self.assertEqual(self.client.get(self.url(cid, "transcript")).status_code, 404)
-        self.assertEqual(self.post(cid, "transcribe").status_code, 409)
+        r = self.post(cid, "transcribe")
+        self.assertEqual((r.status_code, r.data["code"]), (403, "recording_not_allowed"))
         self.assertEqual(Artifact.objects.count(), 0)
 
     def test_consent_withdrawn_before_resume_blocks_recording(self):

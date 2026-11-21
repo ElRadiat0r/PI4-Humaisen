@@ -69,7 +69,9 @@ if env("POSTGRES_DB"):
             "NAME": env("POSTGRES_DB"),
             "USER": env("POSTGRES_USER"),
             "PASSWORD": env("POSTGRES_PASSWORD"),
-            "HOST": env("POSTGRES_HOST", "localhost"),
+            # 127.0.0.1 plutôt que localhost : sous Windows, localhost essaie d'abord ::1, où le conteneur
+            # (lié à 127.0.0.1) n'écoute pas, et la connexion attend une minute.
+            "HOST": env("POSTGRES_HOST", "127.0.0.1"),
             "PORT": env("POSTGRES_PORT", "5432"),
         }
     }
@@ -94,6 +96,17 @@ STATIC_URL = "static/"
 # En production, il suffira de changer STORAGES (ex. django-storages S3) : le code passe par default_storage.
 MEDIA_ROOT = BASE_DIR / "media"
 MEDIA_URL = "media/"
+
+# HTTPS : derrière le proxy de production (qui doit fixer X-Forwarded-Proto), DJANGO_HTTPS=1 active la redirection
+# vers https, les cookies réservés à https et HSTS. Désactivé par défaut (développement en http).
+if env("DJANGO_HTTPS") == "1":
+    SECURE_SSL_REDIRECT = True
+    # Le webhook LiveKit arrive souvent en http interne (sans le proxy) : une redirection le perdrait.
+    SECURE_REDIRECT_EXEMPT = [r"^api/webhooks/"]
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    SECURE_HSTS_SECONDS = int(env("DJANGO_HSTS_SECONDS", "3600"))
 
 # L'authentification est du ressort de T3 : on garde les mécanismes standards de DRF en attendant.
 REST_FRAMEWORK = {
@@ -123,9 +136,14 @@ TRANSCRIPTION_STUCK_AFTER_S = int(env(
     str(TRANSCRIPTION_TIME_LIMIT_S + TRANSCRIPTION_RETRY_DELAY_S * 2**TRANSCRIPTION_MAX_RETRIES + 600),
 ))
 RECORDING_MAX_BYTES = int(env("RECORDING_MAX_MB", "200")) * 1024 * 1024
+RECORDING_MAX_PARTS = int(env("RECORDING_MAX_PARTS", "50"))  # morceaux déposés à la main par consultation
 # Audio effacé N jours après la transcription (commande purger_audio) ; 0 = pas de durée fixée (décision du partenaire).
 RECORDING_RETENTION_DAYS = int(env("RECORDING_RETENTION_DAYS", "0"))
 RECORDING_EXTENSIONS = {".wav", ".mp3", ".m4a", ".ogg", ".oga", ".opus", ".webm", ".flac", ".mp4"}
+
+# Appels laissés ouverts (commande terminer_appels_abandonnes) : coupure jamais reprise, ou appel trop long.
+CALL_INTERRUPTED_TIMEOUT_S = int(env("CALL_INTERRUPTED_TIMEOUT_S", "1800"))  # coupure de plus de 30 min
+CALL_MAX_DURATION_S = int(env("CALL_MAX_DURATION_S", "21600"))  # « en cours » depuis plus de 6 h
 
 # --- Appel en direct (LiveKit). Sans LIVEKIT_URL : pas d'appel en direct, le dépôt de fichier reste possible. ---
 LIVEKIT_URL = env("LIVEKIT_URL")  # adresse vue par le navigateur, ex. ws://localhost:7880

@@ -10,7 +10,7 @@ Mélange des deux (dépôt de secours pendant un appel LiveKit) : les pistes hor
 morceaux sans heure sont ajoutés à la suite, dans leur ordre.
 """
 
-from datetime import datetime
+from datetime import UTC, datetime
 
 from .stt import TranscriptResult
 
@@ -80,7 +80,7 @@ def build_transcript_document(consultation, version: int, parts: list[tuple[obje
         "duration_s": round(end_of_call, 2),
         "stt_provider": first.provider,
         "stt_model": first.model,
-        "created_at": created_at.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "created_at": created_at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "segments": [{k: seg[k] for k in SEGMENT_KEYS} for seg in segments],
         "full_text": " ".join(s["text"] for s in segments),
     }

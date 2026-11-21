@@ -1,6 +1,7 @@
 import uuid
 
 from django.db import models
+from django.utils import timezone
 
 from .commun import APPOINTMENT_MODEL
 
@@ -58,6 +59,15 @@ class Consultation(models.Model):
     # mise en file ou du dernier essai commencé. Sert à borner les rejeux (worker tué) et à repérer les bloquées.
     transcription_attempts = models.PositiveIntegerField(default=0)
     transcription_queued_at = models.DateTimeField(null=True, blank=True)
+    # Heure du dernier changement d'état : repère les appels abandonnés (coupure jamais reprise ni terminée).
+    status_changed_at = models.DateTimeField(null=True, blank=True)
+    # Consentement retiré pendant l'appel mais LiveKit injoignable : l'arrêt de l'enregistrement est à refaire
+    # (synchroniser_livekit, et /join/ refuse tant que ce n'est pas fait).
+    livekit_stop_pending = models.BooleanField(default=False)
+    # Salle LiveKit ouverte pour cet appel : enregistre-t-elle (None = pas de salle connue) et son identifiant
+    # (« RM_… », pour reconnaître une notification qui concerne une salle déjà remplacée).
+    room_recording = models.BooleanField(null=True, blank=True)
+    room_sid = models.CharField(max_length=100, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -75,6 +85,7 @@ class Consultation(models.Model):
         if not self.can_transition_to(target):
             raise InvalidTransition(self.status, target)
         self.status = target
+        self.status_changed_at = timezone.now()
 
 
 class LiveKitEgress(models.Model):
@@ -84,6 +95,8 @@ class LiveKitEgress(models.Model):
     """
 
     FINAL_STATUSES = {"EGRESS_COMPLETE", "EGRESS_FAILED", "EGRESS_ABORTED", "EGRESS_LIMIT_REACHED"}
+    # Fichier complet et lisible : fini normalement, ou arrêté par la limite de durée de LiveKit (audio jusque-là).
+    INGESTIBLE_STATUSES = {"EGRESS_COMPLETE", "EGRESS_LIMIT_REACHED"}
 
     egress_id = models.CharField(max_length=100, primary_key=True)
     consultation = models.ForeignKey(Consultation, on_delete=models.CASCADE, related_name="egresses")

@@ -17,8 +17,12 @@ sinon) :
 | Lire le transcript brut et les enregistrements | | ✔ | ✔ |
 
 Le client ne lit jamais le transcript brut (texte machine non relu) : il lira le compte rendu validé et publié par le
-HumAI (module P3a). Règle du partenaire : rien au client sans validation humaine.
+HumAI (module P3a). Règle du partenaire : rien au client sans validation humaine. Pour la même raison, `last_error`
+(message technique) est toujours vide dans les réponses faites au client.
 Chaque lecture du transcript et chaque téléchargement d'un enregistrement est écrit dans le journal d'audit.
+
+**Consentement relu à chaque requête** : si le dossier n'autorise plus l'enregistrement, l'audio et les transcripts
+de la consultation sont effacés avant de répondre (même si le retrait n'a pas été signalé au module).
 
 ## Erreurs métier
 
@@ -29,10 +33,11 @@ Corps : `{"code": "...", "detail": "..."}`.
 | 409 | `invalid_transition` | Action impossible depuis l'état actuel (ex. terminer un appel non démarré) |
 | 409 | `not_allowed_in_state` | Dépôt, transcription ou `/join/` impossible dans cet état ; enregistrements encore attendus |
 | 403 | `role_not_allowed` | Le rôle ne permet pas l'action (ex. le client demande le transcript) |
-| 403 | `recording_not_allowed` | Pas (ou plus) de consentement à l'enregistrement |
-| 400 | `invalid_recording` | Fichier refusé (extension, taille, vide, contenu qui n'est pas de l'audio) |
+| 403 | `recording_not_allowed` | Pas (ou plus) de consentement à l'enregistrement (dépôt, transcription) |
+| 400 | `invalid_recording` | Fichier refusé (extension, vide, contenu qui n'est pas de l'audio, trop de morceaux) |
+| 413 | `invalid_recording` | Fichier trop volumineux : refusé avant d'être reçu |
 | 404 | `no_transcript` | Pas (encore) de transcript, ou version inexistante |
-| 503 | `livekit_unavailable` | Le serveur d'appel ne répond pas : réessayer `/join/` |
+| 503 | `livekit_unavailable` | Le serveur d'appel ne répond pas : réessayer `/join/` (aussi tant que l'arrêt d'un enregistrement après retrait du consentement n'a pas pu être fait) |
 
 ## Cycle de vie
 
@@ -51,6 +56,9 @@ scheduled → in_progress ⇄ interrupted
 - Pendant un appel LiveKit, la transcription ne part que quand **toutes** les pistes enregistrées sont arrivées.
 - `interrupted` : coupure (route `/interrupt/`, ou salle LiveKit vidée sans `/end/`). Les morceaux déjà reçus sont
   gardés ; reprise par `/start/`.
+- **Appels abandonnés** : une coupure jamais reprise depuis `CALL_INTERRUPTED_TIMEOUT_S` (30 min), ou un appel
+  `in_progress` depuis plus de `CALL_MAX_DURATION_S` (6 h), est terminé automatiquement par la commande
+  `terminer_appels_abandonnes` (comme un `/end/` : l'audio reçu est transcrit).
 
 ---
 
@@ -97,7 +105,8 @@ Content-Type: application/json
 
 Depuis `scheduled` ou `interrupted`. Copie le consentement du dossier dans `recording_allowed` (relu à chaque reprise :
 s'il a été retiré entre-temps, les morceaux déjà enregistrés sont effacés). Crée la salle LiveKit, avec
-l'enregistrement automatique de chaque piste si le consentement le permet. Renvoie aussi de quoi rejoindre la salle
+l'enregistrement automatique de chaque piste si le consentement le permet (si le consentement a été donné pendant une
+coupure, la salle est remplacée pour que la suite soit enregistrée). Renvoie aussi de quoi rejoindre la salle
 (`join`, voir `/join/`).
 
 ```json
@@ -137,6 +146,8 @@ jeton neuf (valable `LIVEKIT_TOKEN_TTL_S`, 2 h par défaut).
 ```
 
 - `identity` : `rôle-id_utilisateur`. Aucun nom réel n'est envoyé à LiveKit (nom affiché : « Client », « HumAI »).
+- Le jeton ne permet de publier **que le micro** : caméra et partage d'écran sont refusés par le serveur LiveKit
+  (vérifié en réel). Le jeton de l'admin ne permet pas de publier du tout.
 - `recording` : l'appel sera enregistré (une piste par participant). Le front doit l'afficher. **L'enregistrement
   d'une piste démarre 1 à 3 s après la connexion** : le front n'annonce « enregistrement actif » qu'à l'événement
   LiveKit `RoomEvent.RecordingStatusChanged` / `room.isRecording` (voir la page `/test-appel/`), sinon les premiers
@@ -154,7 +165,7 @@ await room.localParticipant.setMicrophoneEnabled(true);
 ## POST /api/consultations/{id}/interrupt/ — coupure (HumAI, admin)
 
 `in_progress` → `interrupted`. L'audio déjà reçu est gardé ; reprise par `/start/`. LiveKit fait de même tout seul
-quand la salle se vide sans `/end/` (webhook `room_finished`).
+quand la salle se vide sans `/end/` (webhook `room_finished`), si quelqu'un y était entré.
 
 ## POST /api/consultations/{id}/end/ — terminer l'appel (HumAI, admin)
 
@@ -171,7 +182,8 @@ réponse arrive ; en mode `celery`, l'état est `transcribing` et le front relit
 ## POST /api/consultations/{id}/recording/ — déposer un fichier audio (HumAI, admin ; test / secours)
 
 `multipart/form-data`, champ `file`. Extensions : wav, mp3, m4a, ogg, oga, opus, webm, flac, mp4 ; le contenu doit
-être un conteneur audio reconnu ; 200 Mo max (`RECORDING_MAX_MB`). Chaque dépôt ajoute un **morceau** (1, 2, ...).
+être un conteneur audio reconnu ; 200 Mo max (`RECORDING_MAX_MB`, vérifié avant de recevoir le fichier : `413`) ;
+50 morceaux déposés au plus par consultation (`RECORDING_MAX_PARTS`). Chaque dépôt ajoute un **morceau** (1, 2, ...).
 Pendant l'appel (`in_progress`, `interrupted`) le morceau est seulement rangé ; après la fin (`ended`) la
 transcription part aussitôt. Les morceaux déposés à la main sont mis bout à bout (pas d'heure réelle, locuteur
 `unknown`).
@@ -186,7 +198,8 @@ Sans consentement : `403 recording_not_allowed`, rien n'est stocké.
 
 ## POST /api/consultations/{id}/transcribe/ — relancer la transcription (HumAI, admin)
 
-Depuis `transcription_failed` (relance) ou `transcribed` (nouvelle version, l'ancienne est conservée).
+Depuis `transcription_failed` (relance) ou `transcribed` (nouvelle version, l'ancienne est conservée). Sans
+consentement : `403 recording_not_allowed`.
 
 `202 Accepted` : l'état de la consultation.
 
@@ -251,7 +264,9 @@ renvoyée deux fois, la seconde répond `{"result": "duplicate"}` sans rien refa
 | Événement | Effet |
 |---|---|
 | `egress_started`, `egress_updated` | L'enregistrement de la piste est suivi (la transcription l'attendra) |
-| `egress_ended` | Fichier fini : rangé comme morceau (locuteur, heure de début), copie de l'egress effacée ; transcription si c'était le dernier attendu et l'appel terminé |
-| `room_finished` | Salle vidée sans `/end/` : la consultation passe en `interrupted` |
+| `egress_ended` | Fichier fini (ou arrêté par la limite de durée de LiveKit) : rangé comme morceau (locuteur, heure de début), copie de l'egress effacée ; transcription si c'était le dernier attendu et l'appel terminé. Piste en échec ou piste vidéo : fichier effacé, rien de rangé |
+| `participant_joined` | Mémorisé : sert à distinguer une vraie coupure d'une salle fermée faute de participants |
+| `room_finished` | Salle vidée sans `/end/` : la consultation passe en `interrupted`, sauf si personne n'y était entré (l'appel reste ouvert, `/join/` recrée la salle) ou si la salle existe de nouveau (notification en retard) |
 
-Réponse `200 {"result": "ok" | "duplicate" | "ignored"}`. Route absente (`404`) si LiveKit n'est pas configuré.
+Réponse `200 {"result": "ok" | "duplicate" | "ignored"}`. Corps illisible : `400 invalid_body`. Route absente
+(`404`) si LiveKit n'est pas configuré.

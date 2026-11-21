@@ -100,7 +100,7 @@ class ConsentTests(ConsultationTestCase):
         self.assertEqual(self.post(cid, "end").data["status"], "closed_no_recording")
 
     def test_withdrawn_after_transcription_erases_everything(self):
-        """T3 appelle on_consent_withdrawn() quand le client retire son consentement."""
+        """Le simple enregistrement du dossier sans consentement (code de T3, admin) efface tout."""
         self.as_user(self.humai)
         cid = self.create()
         self.post(cid, "start")
@@ -108,7 +108,6 @@ class ConsentTests(ConsultationTestCase):
         self.post(cid, "end")
         self.assertEqual(Artifact.objects.count(), 2)  # 1 enregistrement + 1 transcript
         self.withdraw()
-        self.assertEqual(services.on_consent_withdrawn(self.project), 1)
         c = Consultation.objects.get(pk=cid)
         self.assertEqual((c.status, c.transcript_version, c.recording_allowed), ("closed_no_recording", 0, False))
         self.assertEqual(Artifact.objects.count(), 0)
@@ -262,7 +261,7 @@ class QueueFailureTests(ConsultationTestCase):
             r = self.post(self.cid, "end")
         self.assertEqual(provider.transcribe.call_count, 1)
         data = self.client.get(self.url(self.cid)).data
-        self.assertEqual((data["status"], data["last_error"]), ("transcription_failed", "Audio illisible"))
+        self.assertEqual((data["status"], data["last_error"]), ("transcription_failed", "Morceau 1 : Audio illisible"))
 
     def test_redelivered_task_cannot_loop_forever(self):
         """Worker tué en pleine transcription : Celery rejoue la tâche (acks_late). Le compteur en base borne ça."""

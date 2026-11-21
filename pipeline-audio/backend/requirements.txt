@@ -6,5 +6,6 @@ psycopg[binary]>=3.2
 celery[redis]>=5.4
 # Appel en direct : jetons, salles, enregistrements, vérification des webhooks
 livekit-api>=2.0,<3
+aiohttp>=3.9,<4   # importé directement pour reconnaître une panne réseau de LiveKit (déjà tiré par livekit-api)
 # Tests du contrat de transcript
 jsonschema>=4.23

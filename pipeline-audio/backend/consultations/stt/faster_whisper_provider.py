@@ -37,6 +37,9 @@ class FasterWhisperProvider:
             # Erreur de décodage (PyAV) : le fichier est illisible, inutile de réessayer.
             if type(exc).__module__.split(".")[0] == "av":
                 raise PermanentTranscriptionError(f"Audio illisible : {exc}") from exc
+            # PyAV ne trouve aucun flux audio (fichier vidéo seule) : decode_audio lève IndexError (vérifié).
+            if isinstance(exc, IndexError):
+                raise PermanentTranscriptionError("Aucune piste audio dans le fichier") from exc
             raise TranscriptionError(f"faster-whisper : {exc}") from exc  # mémoire, etc. : on réessaiera
         return TranscriptResult(
             language=info.language,
