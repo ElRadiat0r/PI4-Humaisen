@@ -1,0 +1,8 @@
+psycopg[binary]>=3.1
+numpy
+fastapi
+uvicorn
+httpx
+pytest
+# Embeddings : réutilise humaisen-kb (personne 4), qui a besoin de :
+sentence-transformers>=3.0

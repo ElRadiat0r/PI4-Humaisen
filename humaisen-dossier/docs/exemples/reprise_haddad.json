@@ -1,0 +1,360 @@
+{
+  "dossier": {
+    "id": "DOSSIER-2026-042",
+    "client_id": "client-roux",
+    "titre": "Brûlerie des Quais – trésorerie et développement",
+    "description": "Petite brûlerie de café (2 personnes) en croissance, mais à découvert chaque fin de mois.",
+    "domaine": "finance_pme",
+    "statut": "ouvert",
+    "consentement_reprise": true,
+    "cree_le": "2026-10-05T09:00:00+02:00"
+  },
+  "lecteur": {
+    "humai_id": "humai-haddad",
+    "nom": "Yanis Haddad",
+    "role": "reprise",
+    "perimetre": "tout le dossier"
+  },
+  "genere_le": "2026-11-05T10:00:00+01:00",
+  "resume": {
+    "texte": "Dossier « Brûlerie des Quais – trésorerie et développement » ouvert le 05/10/2026. Besoin initial : Petite brûlerie de café (2 personnes) en croissance, mais à découvert chaque fin de mois.\nTrésorerie — 2 questions : 2 répondues. CR du 10/10/2026 (Hélène Garnier) : Le découvert vient du décalage entre les restaurants clients, qui paient à 60 jours, et le fournisseur de café vert, payé à 30 jours : plus l'activité grandit, plus il faut avancer d'argent. Recommandations : Demander un acompte de 30 % aux restaurants pour les grosses commandes ; Négocier un paiement à 45 jours avec le fournisseur de café vert ; Tenir un plan de trésorerie chaque semaine. CR du 23/10/2026 (Hélène Garnier) : Le contrat autorise jusqu'à 60 jours si le client s'engage sur un volume annuel : proposer un engagement de 4 tonnes par an contre un paiement à 45 jours. Recommandations : Envoyer la proposition écrite au fournisseur avant le 15 novembre ; Garder une commande de secours chez un second importateur.",
+    "parties": [
+      {
+        "texte": "2 questions : 2 répondues. CR du 10/10/2026 (Hélène Garnier) : Le découvert vient du décalage entre les restaurants clients, qui paient à 60 jours, et le fournisseur de café vert, payé à 30 jours : plus l'activité grandit, plus il faut avancer d'argent. Recommandations : Demander un acompte de 30 % aux restaurants pour les grosses commandes ; Négocier un paiement à 45 jours avec le fournisseur de café vert ; Tenir un plan de trésorerie chaque semaine. CR du 23/10/2026 (Hélène Garnier) : Le contrat autorise jusqu'à 60 jours si le client s'engage sur un volume annuel : proposer un engagement de 4 tonnes par an contre un paiement à 45 jours. Recommandations : Envoyer la proposition écrite au fournisseur avant le 15 novembre ; Garder une commande de secours chez un second importateur.",
+        "titre": "Trésorerie",
+        "cr_ids": [
+          102,
+          103
+        ],
+        "branche_id": 1
+      }
+    ],
+    "methode": "extractif",
+    "a_jour_au": "2026-11-23T11:54:21.052434+01:00",
+    "base": "CR publiés uniquement"
+  },
+  "chiffres": {
+    "questions": 4,
+    "repondues": 2,
+    "ouvertes": 2,
+    "echanges": 2,
+    "cr_publies": 2
+  },
+  "questions_ouvertes": [
+    {
+      "question_id": 3,
+      "texte": "Je voudrais embaucher un vendeur pour le marché du samedi matin : quel contrat choisir ?",
+      "statut": "ouverte",
+      "branche": "Recrutement",
+      "posee_le": "2026-11-03T20:15:00+01:00",
+      "raison": "aucun CR publié n'y répond"
+    },
+    {
+      "question_id": 4,
+      "texte": "Puis-je renégocier le prêt de mon torréfacteur avec la banque pour baisser les mensualités ?",
+      "statut": "ouverte",
+      "branche": null,
+      "posee_le": "2026-11-05T08:45:00+01:00",
+      "raison": "rattachement à valider"
+    }
+  ],
+  "points_en_suspens": [
+    {
+      "texte": "Voir avec la banque si l'emprunt du torréfacteur peut être rééchelonné",
+      "cr_id": 102,
+      "depuis": "2026-10-10T09:02:00+02:00",
+      "lien_cr": "/dossiers/DOSSIER-2026-042/cr/102"
+    }
+  ],
+  "prochaines_etapes": [
+    {
+      "qui": "client",
+      "action": "Préparer le plan de trésorerie sur 3 mois",
+      "echeance": "2026-10-20",
+      "cr_id": 102
+    },
+    {
+      "qui": "client",
+      "action": "Envoyer la proposition d'engagement annuel au fournisseur",
+      "echeance": "2026-11-15",
+      "cr_id": 103
+    }
+  ],
+  "rattachements_a_valider": [
+    {
+      "question_id": 4,
+      "texte": "Puis-je renégocier le prêt de mon torréfacteur avec la banque pour baisser les mensualités ?",
+      "propositions": [
+        {
+          "question_id": 2,
+          "type": "suite",
+          "score": 0.4662,
+          "texte": "Mon fournisseur de café vert peut-il m'accorder un délai de paiement plus long ?"
+        }
+      ]
+    }
+  ],
+  "branches": [
+    {
+      "id": 1,
+      "titre": "Trésorerie",
+      "questions": [
+        {
+          "id": 1,
+          "texte": "Ma trésorerie est à découvert chaque fin de mois alors que mes ventes augmentent : comment l'expliquer et que faire ?",
+          "posee_le": "2026-10-05T09:05:00+02:00",
+          "posee_par": "client-roux",
+          "statut": "repondue",
+          "cr_ids": [
+            102
+          ],
+          "liens": []
+        },
+        {
+          "id": 2,
+          "texte": "Mon fournisseur de café vert peut-il m'accorder un délai de paiement plus long ?",
+          "posee_le": "2026-10-19T18:30:00+02:00",
+          "posee_par": "client-roux",
+          "statut": "repondue",
+          "cr_ids": [
+            103
+          ],
+          "liens": [
+            {
+              "question_id": 1,
+              "type": "suite"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "titre": "Recrutement",
+      "questions": [
+        {
+          "id": 3,
+          "texte": "Je voudrais embaucher un vendeur pour le marché du samedi matin : quel contrat choisir ?",
+          "posee_le": "2026-11-03T20:15:00+01:00",
+          "posee_par": "client-roux",
+          "statut": "ouverte",
+          "cr_ids": [],
+          "liens": []
+        }
+      ]
+    }
+  ],
+  "cr_publies": [
+    {
+      "id": 102,
+      "version": 2,
+      "versions_precedentes": [
+        {
+          "id": 101,
+          "lien": "/dossiers/DOSSIER-2026-042/cr/101"
+        }
+      ],
+      "echange_id": 1,
+      "questions": [
+        {
+          "question_id": 1,
+          "reponse": "complete"
+        }
+      ],
+      "humai": "Hélène Garnier",
+      "valide_par": "Hélène Garnier",
+      "valide_le": "2026-10-10T09:00:00+02:00",
+      "publie_le": "2026-10-10T09:02:00+02:00",
+      "reponse_expert": "Le découvert vient du décalage entre les restaurants clients, qui paient à 60 jours, et le fournisseur de café vert, payé à 30 jours : plus l'activité grandit, plus il faut avancer d'argent. Le besoin en fonds de roulement est estimé à 11 000 € (et non 9 000 € : le stock de café vert avait été oublié).",
+      "recommandations": [
+        "Demander un acompte de 30 % aux restaurants pour les grosses commandes",
+        "Négocier un paiement à 45 jours avec le fournisseur de café vert",
+        "Tenir un plan de trésorerie chaque semaine"
+      ],
+      "sources": [
+        {
+          "titre": "Gérer la trésorerie d'une petite entreprise",
+          "item_id": 3,
+          "origine": "corpus"
+        },
+        {
+          "element": "pièce : bilan_2025.pdf",
+          "origine": "dossier"
+        }
+      ],
+      "lien": "/dossiers/DOSSIER-2026-042/cr/102"
+    },
+    {
+      "id": 103,
+      "version": 1,
+      "versions_precedentes": [],
+      "echange_id": 2,
+      "questions": [
+        {
+          "question_id": 2,
+          "reponse": "complete"
+        }
+      ],
+      "humai": "Hélène Garnier",
+      "valide_par": "Hélène Garnier",
+      "valide_le": "2026-10-23T09:00:00+02:00",
+      "publie_le": "2026-10-23T09:10:00+02:00",
+      "reponse_expert": "Le contrat autorise jusqu'à 60 jours si le client s'engage sur un volume annuel : proposer un engagement de 4 tonnes par an contre un paiement à 45 jours. Le gain de trésorerie est d'environ 4 000 €.",
+      "recommandations": [
+        "Envoyer la proposition écrite au fournisseur avant le 15 novembre",
+        "Garder une commande de secours chez un second importateur"
+      ],
+      "sources": [
+        {
+          "element": "pièce : contrat_fournisseur_cafe_vert.pdf",
+          "origine": "dossier"
+        }
+      ],
+      "lien": "/dossiers/DOSSIER-2026-042/cr/103"
+    }
+  ],
+  "echanges": [
+    {
+      "id": 1,
+      "humai": "Hélène Garnier",
+      "debut": "2026-10-08T14:00:00+02:00",
+      "fin": "2026-10-08T14:45:00+02:00",
+      "questions": [
+        1
+      ],
+      "transcript_ref": null
+    },
+    {
+      "id": 2,
+      "humai": "Hélène Garnier",
+      "debut": "2026-10-22T11:00:00+02:00",
+      "fin": "2026-10-22T11:30:00+02:00",
+      "questions": [
+        2
+      ],
+      "transcript_ref": null
+    }
+  ],
+  "pieces": [
+    {
+      "id": 1,
+      "nom": "bilan_2025.pdf",
+      "type": "bilan",
+      "ajoutee_par": "le client",
+      "ajoutee_le": "2026-10-05T09:10:00+02:00",
+      "question_id": 1,
+      "echange_id": null,
+      "lien": "/dossiers/DOSSIER-2026-042/pieces/1"
+    },
+    {
+      "id": 3,
+      "nom": "contrat_fournisseur_cafe_vert.pdf",
+      "type": "contrat",
+      "ajoutee_par": "Hélène Garnier",
+      "ajoutee_le": "2026-10-22T11:40:00+02:00",
+      "question_id": 2,
+      "echange_id": 2,
+      "lien": "/dossiers/DOSSIER-2026-042/pieces/3"
+    }
+  ],
+  "non_visible": {
+    "branches": 0,
+    "cr": 1,
+    "pieces": 1,
+    "transcripts": 2
+  },
+  "chronologie": [
+    {
+      "date": "2026-10-05T09:00:00+02:00",
+      "type": "dossier_ouvert",
+      "texte": "Ouverture du dossier : Brûlerie des Quais – trésorerie et développement"
+    },
+    {
+      "date": "2026-10-05T09:00:00+02:00",
+      "type": "intervenant",
+      "texte": "Hélène Garnier rejoint le dossier (referent)"
+    },
+    {
+      "date": "2026-10-05T09:05:00+02:00",
+      "type": "question",
+      "ref": 1,
+      "texte": "Question 1 : Ma trésorerie est à découvert chaque fin de mois alors que mes ventes augmentent : comment l'expliquer et que faire ? → branche « Trésorerie »"
+    },
+    {
+      "date": "2026-10-05T09:10:00+02:00",
+      "type": "piece",
+      "ref": 1,
+      "texte": "Pièce ajoutée : bilan_2025.pdf"
+    },
+    {
+      "date": "2026-10-08T14:00:00+02:00",
+      "type": "echange",
+      "ref": 1,
+      "texte": "Échange 1 avec Hélène Garnier (question 1)"
+    },
+    {
+      "date": "2026-10-09T10:05:00+02:00",
+      "type": "cr_publie",
+      "ref": 101,
+      "texte": "CR 101 publié, validé par Hélène Garnier"
+    },
+    {
+      "date": "2026-10-10T09:02:00+02:00",
+      "type": "cr_publie",
+      "ref": 102,
+      "texte": "CR 102 publié (version 2, corrige le CR 101), validé par Hélène Garnier"
+    },
+    {
+      "date": "2026-10-19T18:30:00+02:00",
+      "type": "question",
+      "ref": 2,
+      "texte": "Question 2 : Mon fournisseur de café vert peut-il m'accorder un délai de paiement plus long ? → branche « Trésorerie »"
+    },
+    {
+      "date": "2026-10-22T11:00:00+02:00",
+      "type": "echange",
+      "ref": 2,
+      "texte": "Échange 2 avec Hélène Garnier (question 2)"
+    },
+    {
+      "date": "2026-10-22T11:40:00+02:00",
+      "type": "piece",
+      "ref": 3,
+      "texte": "Pièce ajoutée : contrat_fournisseur_cafe_vert.pdf"
+    },
+    {
+      "date": "2026-10-23T09:10:00+02:00",
+      "type": "cr_publie",
+      "ref": 103,
+      "texte": "CR 103 publié, validé par Hélène Garnier"
+    },
+    {
+      "date": "2026-11-03T20:15:00+01:00",
+      "type": "question",
+      "ref": 3,
+      "texte": "Question 3 : Je voudrais embaucher un vendeur pour le marché du samedi matin : quel contrat choisir ? → branche « Recrutement »"
+    },
+    {
+      "date": "2026-11-03T21:00:00+01:00",
+      "type": "rattachement",
+      "ref": 3,
+      "texte": "Hélène Garnier écarte le lien entre la question 3 et la question 2 (suite)"
+    },
+    {
+      "date": "2026-11-04T09:00:00+01:00",
+      "type": "intervenant",
+      "texte": "Yanis Haddad rejoint le dossier (reprise)"
+    },
+    {
+      "date": "2026-11-04T09:30:00+01:00",
+      "type": "intervenant",
+      "texte": "Inès Lefèvre rejoint le dossier (ponctuel)"
+    },
+    {
+      "date": "2026-11-05T08:45:00+01:00",
+      "type": "question",
+      "ref": 4,
+      "texte": "Question 4 : Puis-je renégocier le prêt de mon torréfacteur avec la banque pour baisser les mensualités ? → rattachement à valider"
+    }
+  ]
+}
