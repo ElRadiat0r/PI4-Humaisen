@@ -58,7 +58,7 @@ if __name__ == "__main__":
     args = p.parse_args()
 
     conn = connexion()
-    initialiser_schema(conn, get_provider().dim)
+    initialiser_schema(conn, get_provider())
     if args.cmd == "proposer":
         for d in json.loads(args.fichier.read_text(encoding="utf-8")):
             try:

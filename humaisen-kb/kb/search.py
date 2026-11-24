@@ -17,11 +17,21 @@ from typing import Literal
 import numpy as np
 import psycopg
 
-from .db import connexion
+from . import config
+from .db import connexion, initialiser_schema
 from .embeddings import get_provider
 
 Mode = Literal["hybride", "semantique", "mots_cles"]
 RRF_K = 60  # constante classique de la fusion Reciprocal Rank Fusion
+_index_verifie = False
+
+
+def _verifier_index(conn: psycopg.Connection) -> None:
+    """Une fois par processus : l'index a-t-il été construit avec le modèle configuré ?"""
+    global _index_verifie
+    if not _index_verifie:
+        initialiser_schema(conn, get_provider())  # lève IndexIncompatible sinon
+        _index_verifie = True
 
 _SEM = """
 sem AS (
@@ -55,8 +65,14 @@ def search(
     conn: psycopg.Connection | None = None,
 ) -> list[dict]:
     """Retourne les k extraits les plus pertinents du corpus approuvé."""
+    requete = (requete or "").strip()[: config.REQUETE_MAX_CHARS]
+    if not requete or k <= 0:
+        return []  # la passerelle refuse les textes vides
+    if domaine in (None, "", config.DOMAINE_INDETERMINE):
+        domaine = None  # qualification incertaine : on cherche dans tout le corpus
     own = conn is None
     conn = conn or connexion()
+    _verifier_index(conn)
     v = np.array(get_provider().embed([requete])[0], dtype=np.float32)
 
     ctes, branches = [], []
@@ -105,34 +121,57 @@ def search(
     return resultats
 
 
+def _borner(texte: str) -> str:
+    texte = (texte or "").strip()
+    return texte if len(texte) <= config.EXTRAIT_MAX_CHARS else texte[: config.EXTRAIT_MAX_CHARS - 1] + "…"
+
+
 def contexte_pour_cr(dossier: dict, k: int = 5, similarite_min: float = 0.0) -> dict:
     """Prépare le contexte du brouillon de CR en séparant dossier client et corpus.
 
     dossier = {
-        "id": "...", "description": "...", "domaine": "finance_pme" (optionnel),
-        "pieces": [{"nom": "bilan_2025.pdf", "texte": "..."}],   (optionnel)
+        "id": "DOSSIER-2026-042", "description": "...",
+        "domaine": "finance_pme" | "indetermine" | None,          (optionnel)
+        "pieces": [{"nom": "bilan_2025.pdf", "texte": "..."}],   (optionnel, texte déjà extrait)
         "transcript": "..."                                       (optionnel)
     }
+
+    Le résultat respecte les limites de DemandeCR (passerelle, personne 2) :
+    au plus 16 extraits du dossier et 12 du corpus, 16 000 caractères par extrait.
+    Le transcript sert à orienter la recherche mais n'est PAS recopié dans "dossier" :
+    la passerelle le reçoit dans son propre champ (voir demande_cr), il serait sinon en double.
+    Les pièces doivent déjà être filtrées selon les droits (module dossier, personne 3b).
     """
+    elements = [("description du besoin", dossier["description"])]
+    elements += [(f"pièce : {p['nom']}", p.get("texte", "")) for p in dossier.get("pieces", [])]
     elements_dossier = [{
-        "origine": "dossier", "extrait": dossier["description"],
-        "source": {"dossier_id": dossier.get("id"), "element": "description du besoin"},
-    }]
-    for p in dossier.get("pieces", []):
-        elements_dossier.append({
-            "origine": "dossier", "extrait": p["texte"],
-            "source": {"dossier_id": dossier.get("id"), "element": f"pièce : {p['nom']}"},
-        })
-    if dossier.get("transcript"):
-        elements_dossier.append({
-            "origine": "dossier", "extrait": dossier["transcript"],
-            "source": {"dossier_id": dossier.get("id"), "element": "transcript de la consultation"},
-        })
+        "origine": "dossier", "extrait": _borner(texte),
+        "source": {"dossier_id": dossier.get("id"), "element": element},
+    } for element, texte in elements if (texte or "").strip()][: config.MAX_EXTRAITS_DOSSIER]
 
     requete = dossier["description"]
     if dossier.get("transcript"):
         requete += "\n" + dossier["transcript"][:2000]
+    corpus = search(requete, k=min(k, config.MAX_EXTRAITS_CORPUS),
+                    domaine=dossier.get("domaine"), similarite_min=similarite_min)
+    for r in corpus:
+        r["extrait"] = _borner(r["extrait"])
+    return {"dossier": elements_dossier, "corpus": corpus}
+
+
+def demande_cr(dossier: dict, consultation_id: str, question: str, transcript: str, k: int = 5,
+               similarite_min: float = 0.0) -> dict:
+    """Corps prêt à envoyer à la passerelle : POST /v1/brouillons (DemandeCR, personne 2).
+
+    La passerelle numérote ensuite T1 (transcript), D1, D2… (dossier) et C1, C2… (corpus)
+    et renvoie dans "references" la source exacte de chaque identifiant cité par le brouillon.
+    """
+    ctx = contexte_pour_cr({**dossier, "transcript": transcript}, k=k, similarite_min=similarite_min)
     return {
-        "dossier": elements_dossier,
-        "corpus": search(requete, k=k, domaine=dossier.get("domaine"), similarite_min=similarite_min),
+        "dossier_id": dossier["id"],
+        "consultation_id": consultation_id,
+        "question": question.strip()[:1200],
+        "transcript": transcript,
+        "dossier": ctx["dossier"],
+        "corpus": ctx["corpus"],
     }

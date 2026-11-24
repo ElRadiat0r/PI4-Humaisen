@@ -11,9 +11,10 @@ from pathlib import Path
 
 import psycopg
 
+from . import config
 from .chunking import decouper, lire_ressource
 from .db import connexion, initialiser_schema, reinitialiser
-from .embeddings import EmbeddingProvider, get_provider
+from .embeddings import EmbeddingProvider, get_provider, identifiant
 
 
 def indexer_item(
@@ -34,6 +35,10 @@ def indexer_item(
     fichier: str | None = None,
 ) -> int:
     """Crée (ou remplace, si `fichier` existe déjà) un item et ses morceaux. Retourne l'id."""
+    if domaine not in config.DOMAINES:
+        raise ValueError(
+            f"Domaine inconnu « {domaine} » ({fichier or titre}). Domaines possibles, alignés sur la "
+            f"qualification de la passerelle : {', '.join(config.DOMAINES)}.")
     if fichier:
         conn.execute("DELETE FROM knowledge_item WHERE fichier = %s", (fichier,))
     item_id = conn.execute(
@@ -63,7 +68,7 @@ def indexer_dossier(dossier: Path, reset: bool = False) -> None:
     conn = connexion()
     if reset:
         reinitialiser(conn)
-    initialiser_schema(conn, provider.dim)
+    initialiser_schema(conn, provider)
 
     fichiers = sorted(dossier.glob("*.md"))
     for f in fichiers:
@@ -80,7 +85,7 @@ def indexer_dossier(dossier: Path, reset: bool = False) -> None:
         nb = conn.execute("SELECT count(*) FROM knowledge_chunk WHERE item_id=%s", (item_id,)).fetchone()[0]
         print(f"  [{statut:8}] {f.name} → item {item_id}, {nb} morceau(x)")
     conn.commit()
-    print(f"{len(fichiers)} ressource(s) indexée(s) avec le fournisseur '{provider.name}' (dim {provider.dim}).")
+    print(f"{len(fichiers)} ressource(s) indexée(s) avec « {identifiant(provider)} ».")
 
 
 if __name__ == "__main__":
