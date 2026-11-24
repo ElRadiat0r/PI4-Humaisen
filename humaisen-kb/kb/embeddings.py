@@ -1,9 +1,7 @@
 """Calcul des embeddings.
 
 Point d'entrée unique : get_provider().embed(textes).
-Quand la passerelle IA de la personne 2 sera prête, il suffira d'ajouter une
-classe GatewayEmbeddings ici et de la sélectionner par KB_EMBEDDING_PROVIDER :
-le reste du module (indexation, recherche) ne change pas.
+La configuration KB_EMBEDDING_PROVIDER=passerelle active le client de l'équipe IA.
 """
 from __future__ import annotations
 
@@ -95,6 +93,10 @@ class HashingEmbeddings:
 @lru_cache(maxsize=1)
 def get_provider(name: str | None = None) -> EmbeddingProvider:
     name = name or config.EMBEDDING_PROVIDER
+    if name == "passerelle":
+        from .gateway_embeddings import GatewayEmbeddings
+
+        return GatewayEmbeddings()
     if name == "local":
         return LocalSentenceTransformer()
     if name == "mistral":
