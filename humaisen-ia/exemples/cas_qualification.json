@@ -1,0 +1,132 @@
+[
+  {
+    "id": "Q01",
+    "description": "Ma trésorerie est bloquée. Je dois payer les salaires demain.",
+    "attendu": [
+      "finance_pme",
+      "immediate",
+      "confirme",
+      "matching"
+    ]
+  },
+  {
+    "id": "Q02",
+    "description": "Je voudrais comprendre comment lire mon bilan annuel.",
+    "attendu": [
+      "finance_pme",
+      "normale",
+      "generaliste",
+      "matching"
+    ]
+  },
+  {
+    "id": "Q03",
+    "description": "Je prépare une restructuration de trésorerie dans cinq jours.",
+    "attendu": [
+      "finance_pme",
+      "prioritaire",
+      "specialiste",
+      "matching"
+    ]
+  },
+  {
+    "id": "Q04",
+    "description": "Je voudrais comprendre le choix du statut juridique pour lancer mon activité.",
+    "attendu": [
+      "creation_entreprise",
+      "normale",
+      "generaliste",
+      "matching"
+    ]
+  },
+  {
+    "id": "Q05",
+    "description": "Je dois finaliser mon business plan cette semaine.",
+    "attendu": [
+      "creation_entreprise",
+      "prioritaire",
+      "confirme",
+      "matching"
+    ]
+  },
+  {
+    "id": "Q06",
+    "description": "Mon immatriculation est bloquée aujourd’hui.",
+    "attendu": [
+      "creation_entreprise",
+      "immediate",
+      "confirme",
+      "matching"
+    ]
+  },
+  {
+    "id": "Q07",
+    "description": "Comment recruter mon premier salarié dans cinq jours ?",
+    "attendu": [
+      "rh_management",
+      "prioritaire",
+      "confirme",
+      "matching"
+    ]
+  },
+  {
+    "id": "Q08",
+    "description": "Je voudrais comprendre les premières étapes d’une embauche.",
+    "attendu": [
+      "rh_management",
+      "normale",
+      "generaliste",
+      "matching"
+    ]
+  },
+  {
+    "id": "Q09",
+    "description": "Un conflit multi-sites bloque l’équipe aujourd’hui.",
+    "attendu": [
+      "rh_management",
+      "immediate",
+      "specialiste",
+      "matching"
+    ]
+  },
+  {
+    "id": "Q10",
+    "description": "J’ai un problème dans mon entreprise. Pouvez-vous m’aider ?",
+    "attendu": [
+      "indetermine",
+      "indeterminee",
+      "indetermine",
+      "administrateur"
+    ]
+  },
+  {
+    "id": "Q11",
+    "description": "J’hésite entre revoir ma trésorerie et recruter mon premier salarié.",
+    "attendu": [
+      "indetermine",
+      "indeterminee",
+      "indetermine",
+      "administrateur"
+    ]
+  },
+  {
+    "id": "Q12",
+    "description": "Je cherche un avis sur la taille d’un cerisier.",
+    "attendu": [
+      "indetermine",
+      "indeterminee",
+      "indetermine",
+      "administrateur"
+    ]
+  },
+  {
+    "id": "Q13",
+    "description": "Nos clients règlent à 90 jours et notre compte bancaire passe dans le rouge. Comment tenir cette semaine ?",
+    "attendu": [
+      "finance_pme",
+      "prioritaire",
+      "confirme",
+      "matching"
+    ]
+  }
+]

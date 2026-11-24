@@ -70,9 +70,11 @@ et reçoit deux listes séparées :
 }
 ```
 
-**Personne 2 (passerelle IA)** : les embeddings passent par `kb/embeddings.py`. Quand la
-passerelle est prête, ajouter une classe `GatewayEmbeddings` et la sélectionner avec
-`KB_EMBEDDING_PROVIDER` ; rien d'autre ne change.
+**Personne 2 (passerelle IA)** : démarrer `../humaisen-ia`, puis définir
+`KB_EMBEDDING_PROVIDER=passerelle`, `KB_PASSERELLE_URL=http://127.0.0.1:8002` et le
+même `IA_SERVICE_TOKEN` côté backend. Le client interroge la dimension du modèle et passe
+par la passerelle pour l'indexation et la recherche. Recréer l’index de démonstration
+après un changement de modèle, même à dimension identique.
 
 **Personne 1 (audio)** : les transcripts peuvent être anonymisés avec `POST /anonymiser`.
 
