@@ -17,22 +17,21 @@ jobs:
         database: [sqlite, postgresql]
     services:
       postgres:
-        image: postgres:17-alpine
+        image: pgvector/pgvector:pg16   # la base commune de l'équipe (P3b, P4)
         env:
           POSTGRES_DB: humaisen
-          POSTGRES_USER: humaisen
-          POSTGRES_PASSWORD: humaisen-ci
+          POSTGRES_PASSWORD: postgres
         ports: ["5432:5432"]
         options: >-
-          --health-cmd "pg_isready -U humaisen" --health-interval 5s --health-timeout 5s --health-retries 10
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
     defaults:
       run:
         working-directory: pipeline-audio/backend
     env:
       DJANGO_DEBUG: "1"
       POSTGRES_DB: ${{ matrix.database == 'postgresql' && 'humaisen' || '' }}
-      POSTGRES_USER: humaisen
-      POSTGRES_PASSWORD: humaisen-ci
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
       POSTGRES_HOST: localhost
     steps:
       - uses: actions/checkout@v4

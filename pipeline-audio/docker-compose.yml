@@ -4,6 +4,8 @@
 #   docker compose up -d redis postgres          # file de tâches + base
 #   docker compose --profile livekit up -d       # + appel en direct et enregistrement par participant
 #
+# Base : la même que humaisen-kb (P4) et humaisen-dossier (P3b) : pgvector/pgvector:pg16, postgres/postgres, base
+# humaisen. Si celle de humaisen-kb tourne déjà, ne pas lancer ce service : Django y crée ses tables à côté des leurs.
 # Ports hôte modifiables (ex. si un autre module utilise déjà 5432) : POSTGRES_HOST_PORT, REDIS_HOST_PORT.
 services:
   redis:
@@ -11,13 +13,12 @@ services:
     ports: ["127.0.0.1:${REDIS_HOST_PORT:-6379}:6379"]   # sans mot de passe : jamais exposé au réseau
 
   postgres:
-    image: postgres:17-alpine
+    image: pgvector/pgvector:pg16
     environment:
       POSTGRES_DB: humaisen
-      POSTGRES_USER: humaisen
-      POSTGRES_PASSWORD: humaisen-dev
+      POSTGRES_PASSWORD: postgres   # utilisateur par défaut : postgres
     ports: ["127.0.0.1:${POSTGRES_HOST_PORT:-5432}:5432"]
-    volumes: ["pgdata:/var/lib/postgresql/data"]
+    volumes: ["db_data:/var/lib/postgresql/data"]
 
   livekit:
     profiles: ["livekit"]
@@ -42,4 +43,4 @@ services:
     depends_on: [livekit]
 
 volumes:
-  pgdata:
+  db_data:

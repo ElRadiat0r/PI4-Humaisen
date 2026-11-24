@@ -35,11 +35,14 @@ python manage.py relancer_transcriptions       # transcriptions bloquées (worke
 python manage.py purger_audio                  # durée de conservation (désactivée tant qu'elle n'est pas fixée)
 ```
 
-Base : SQLite sans `POSTGRES_DB` (dev rapide), sinon PostgreSQL :
+Base : SQLite sans `POSTGRES_DB` (dev rapide), sinon PostgreSQL. C'est la base commune de l'équipe, la même que
+`humaisen-kb` (P4) et `humaisen-dossier` (P3b) : `pgvector/pgvector:pg16`, utilisateur et mot de passe `postgres`,
+base `humaisen`. Si celle de `humaisen-kb` tourne déjà, l'utiliser telle quelle ; les tables Django
+(`consultations_*`, `auth_*`, `django_*`) ne recoupent pas les leurs.
 
 ```bash
 docker compose up -d postgres                      # POSTGRES_HOST_PORT=55432 si 5432 est déjà pris
-POSTGRES_DB=humaisen POSTGRES_USER=humaisen POSTGRES_PASSWORD=humaisen-dev python manage.py test
+POSTGRES_DB=humaisen POSTGRES_USER=postgres POSTGRES_PASSWORD=postgres python manage.py test
 ```
 
 `POSTGRES_HOST` vaut `127.0.0.1` par défaut, pas `localhost` : sous Windows, `localhost` essaie d'abord `::1`, où le
