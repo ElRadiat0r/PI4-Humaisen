@@ -1,0 +1,176 @@
+{
+  "description": "Cas de test du rattachement. Pour chaque dossier : les questions déjà rangées (par branche) avec l'extrait du CR publié qui y répond, puis des nouvelles questions avec la question précédente attendue (null = nouveau sujet). 'acceptables' liste d'autres réponses jugées correctes. Données fictives.",
+  "dossiers": [
+    {
+      "nom": "Brûlerie de café (finance, RH, statut, marketing)",
+      "existantes": [
+        {
+          "id": "A1",
+          "branche": "Trésorerie",
+          "texte": "Ma trésorerie est à découvert chaque fin de mois alors que mes ventes augmentent : comment l'expliquer et que faire ?",
+          "cr_publie": "Le découvert vient du décalage entre les restaurants clients qui paient à 60 jours et le fournisseur de café vert payé à 30 jours. Recommandations : demander un acompte aux restaurants pour les grosses commandes, négocier un paiement à 45 jours avec le fournisseur, tenir un plan de trésorerie chaque semaine. Point en suspens : voir avec la banque si l'emprunt du torréfacteur peut être rééchelonné."
+        },
+        {
+          "id": "A2",
+          "branche": "Trésorerie",
+          "texte": "Comment construire un plan de trésorerie sur six mois ?",
+          "cr_publie": "Le plan de trésorerie liste mois par mois les encaissements et décaissements prévus ; un tableur suffit au début, à revoir avec l'expert-comptable."
+        },
+        {
+          "id": "A3",
+          "branche": "Recrutement",
+          "texte": "Je veux embaucher un vendeur pour le marché du samedi : quel type de contrat choisir ?",
+          "cr_publie": "Pour un besoin limité au samedi matin, un CDI à temps partiel ou un CDD sont possibles. Avant l'embauche : déclaration préalable, visite d'information et de prévention, estimation du coût employeur."
+        },
+        {
+          "id": "A4",
+          "branche": "Statut juridique",
+          "texte": "Faut-il passer de micro-entreprise à SASU maintenant que mon chiffre d'affaires dépasse les plafonds ?",
+          "cr_publie": "Au-delà des plafonds, la SASU est adaptée ; le président peut être rémunéré par un salaire, des dividendes ou les deux. Prévoir les frais de création et un expert-comptable."
+        },
+        {
+          "id": "A5",
+          "branche": "Clientèle",
+          "texte": "Comment me faire connaître des cafés et restaurants du quartier ?",
+          "cr_publie": "Démarcher les cafés avec des échantillons et proposer une dégustation sur place ; préparer une plaquette avec les origines et les prix."
+        }
+      ],
+      "nouvelles": [
+        {
+          "texte": "Mon fournisseur de café vert peut-il m'accorder un délai de paiement plus long ?",
+          "attendu": "A1"
+        },
+        {
+          "texte": "Mes clients restaurateurs me paient à 60 jours, comment réduire ce délai ?",
+          "attendu": "A1"
+        },
+        {
+          "texte": "Quel outil utiliser pour suivre chaque semaine mes encaissements et mes décaissements ?",
+          "attendu": "A2"
+        },
+        {
+          "texte": "Puis-je renégocier le prêt de mon torréfacteur avec la banque pour baisser les mensualités ?",
+          "attendu": "A1"
+        },
+        {
+          "texte": "Pour le vendeur du samedi, vaut-il mieux un CDD ou un contrat d'extra ?",
+          "attendu": "A3"
+        },
+        {
+          "texte": "Quelles démarches faire auprès de l'URSSAF pour ma première embauche ?",
+          "attendu": "A3"
+        },
+        {
+          "texte": "Combien me coûtera un salarié à temps partiel, charges comprises ?",
+          "attendu": "A3",
+          "acceptables": [
+            "A1"
+          ]
+        },
+        {
+          "texte": "En SASU, puis-je me verser des dividendes plutôt qu'un salaire ?",
+          "attendu": "A4"
+        },
+        {
+          "texte": "Combien coûte la création d'une SASU avec un expert-comptable ?",
+          "attendu": "A4"
+        },
+        {
+          "texte": "Dois-je ouvrir un compte Instagram pour faire connaître la brûlerie ?",
+          "attendu": "A5"
+        },
+        {
+          "texte": "Comment fidéliser les clients qui m'achètent du café au marché ?",
+          "attendu": "A5"
+        },
+        {
+          "texte": "J'ai un désaccord avec mon associé sur le partage des bénéfices, que faire ?",
+          "attendu": null
+        },
+        {
+          "texte": "Comment protéger le nom de ma marque de café ?",
+          "attendu": null
+        },
+        {
+          "texte": "Quelles assurances dois-je souscrire pour mon atelier ?",
+          "attendu": null
+        },
+        {
+          "texte": "Comment calculer le prix de vente de mon café au kilo ?",
+          "attendu": null,
+          "acceptables": [
+            "A1"
+          ]
+        },
+        {
+          "texte": "Je veux m'installer dans un local plus grand : comment financer les travaux ?",
+          "attendu": null,
+          "acceptables": [
+            "A1",
+            "A2"
+          ]
+        }
+      ]
+    },
+    {
+      "nom": "Menuiserie (management, formation, organisation)",
+      "existantes": [
+        {
+          "id": "B1",
+          "branche": "Conflit d'équipe",
+          "texte": "Deux de mes salariés ne se parlent plus depuis la nouvelle répartition des chantiers, comment apaiser la situation ?",
+          "cr_publie": "Entretiens individuels avec chacun, puis réunion commune ; nouvelle grille de répartition des chantiers affichée chaque lundi."
+        },
+        {
+          "id": "B2",
+          "branche": "Formation",
+          "texte": "Comment financer la formation de mon apprenti en menuiserie ?",
+          "cr_publie": "La formation de l'apprenti est prise en charge par l'opérateur de compétences de la branche ; vérifier aussi l'aide à l'embauche d'un apprenti."
+        },
+        {
+          "id": "B3",
+          "branche": "Organisation",
+          "texte": "Comment organiser le planning des chantiers pour éviter les heures supplémentaires ?",
+          "cr_publie": "Planifier les chantiers à la semaine dans un outil partagé, limiter les heures supplémentaires et les compenser en repos."
+        }
+      ],
+      "nouvelles": [
+        {
+          "texte": "Faut-il organiser une réunion commune avec les deux salariés en conflit ?",
+          "attendu": "B1"
+        },
+        {
+          "texte": "Un des deux salariés fâchés menace de démissionner, que faire ?",
+          "attendu": "B1"
+        },
+        {
+          "texte": "L'OPCO peut-il prendre en charge le CAP de mon apprenti ?",
+          "attendu": "B2"
+        },
+        {
+          "texte": "Quel logiciel de planning pour une équipe de cinq menuisiers ?",
+          "attendu": "B3"
+        },
+        {
+          "texte": "Comment payer les heures supplémentaires faites le samedi ?",
+          "attendu": "B3",
+          "acceptables": [
+            null
+          ]
+        },
+        {
+          "texte": "Dois-je mettre en place un entretien annuel avec chaque salarié ?",
+          "attendu": null
+        },
+        {
+          "texte": "Un client refuse de payer la dernière facture du chantier, quels recours ?",
+          "attendu": null
+        },
+        {
+          "texte": "Comment fixer mes tarifs pour les cuisines sur mesure ?",
+          "attendu": null
+        }
+      ]
+    }
+  ]
+}

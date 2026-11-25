@@ -1,0 +1,24 @@
+flowchart TB
+  subgraph B1["Branche : Trésorerie"]
+    Q1["Q1 · Ma trésorerie est à découvert chaque fin de…"]
+    Q2["Q2 · Mon fournisseur de café vert peut-il m'accor…"]
+  end
+  subgraph B2["Branche : Recrutement"]
+    Q3["Q3 · Je voudrais embaucher un vendeur pour le mar…"]
+  end
+  Q4{{"Q4 · à rattacher : Puis-je renégocier le prêt de mon torré…"}}
+  E1(["Échange 1 · Hélène Garnier"])
+  Q1 --> E1
+  E2(["Échange 2 · Hélène Garnier"])
+  Q2 --> E2
+  CR101[/"CR 101 v1 · publie"/]
+  E1 --> CR101
+  CR102[/"CR 102 v2 · publie"/]
+  E1 --> CR102
+  CR101 -. corrigé par .-> CR102
+  CR103[/"CR 103 v1 · publie"/]
+  E2 --> CR103
+  CR104[/"CR 104 v1 · brouillon"/]
+  E2 --> CR104
+  Q1 -->|suite| Q2
+  Q2 -.->|suite ?| Q4

@@ -1,0 +1,92 @@
+{
+  "dossier": {
+    "id": "DOSSIER-2026-042",
+    "client_id": "client-roux",
+    "titre": "Brûlerie des Quais – trésorerie et développement",
+    "description": "Petite brûlerie de café (2 personnes) en croissance, mais à découvert chaque fin de mois.",
+    "domaine": "finance_pme",
+    "statut": "ouvert",
+    "consentement_reprise": true,
+    "cree_le": "2026-10-05T09:00:00+02:00"
+  },
+  "lecteur": {
+    "humai_id": "humai-lefevre",
+    "nom": "Inès Lefèvre",
+    "role": "ponctuel",
+    "perimetre": [
+      "Recrutement"
+    ]
+  },
+  "genere_le": "2026-11-05T10:00:00+01:00",
+  "resume": {
+    "texte": "Dossier « Brûlerie des Quais – trésorerie et développement » ouvert le 05/10/2026. Besoin initial : Petite brûlerie de café (2 personnes) en croissance, mais à découvert chaque fin de mois.",
+    "parties": [],
+    "methode": "extractif",
+    "a_jour_au": "2026-11-23T11:54:21.052434+01:00",
+    "base": "CR publiés uniquement"
+  },
+  "chiffres": {
+    "questions": 1,
+    "repondues": 0,
+    "ouvertes": 1,
+    "echanges": 0,
+    "cr_publies": 0
+  },
+  "questions_ouvertes": [
+    {
+      "question_id": 3,
+      "texte": "Je voudrais embaucher un vendeur pour le marché du samedi matin : quel contrat choisir ?",
+      "statut": "ouverte",
+      "branche": "Recrutement",
+      "posee_le": "2026-11-03T20:15:00+01:00",
+      "raison": "aucun CR publié n'y répond"
+    }
+  ],
+  "points_en_suspens": [],
+  "prochaines_etapes": [],
+  "rattachements_a_valider": [],
+  "branches": [
+    {
+      "id": 2,
+      "titre": "Recrutement",
+      "questions": [
+        {
+          "id": 3,
+          "texte": "Je voudrais embaucher un vendeur pour le marché du samedi matin : quel contrat choisir ?",
+          "posee_le": "2026-11-03T20:15:00+01:00",
+          "posee_par": "client-roux",
+          "statut": "ouverte",
+          "cr_ids": [],
+          "liens": []
+        }
+      ]
+    }
+  ],
+  "cr_publies": [],
+  "echanges": [],
+  "pieces": [],
+  "non_visible": {
+    "branches": 1,
+    "cr": 4,
+    "pieces": 3,
+    "transcripts": 0
+  },
+  "chronologie": [
+    {
+      "date": "2026-10-05T09:00:00+02:00",
+      "type": "dossier_ouvert",
+      "texte": "Ouverture du dossier : Brûlerie des Quais – trésorerie et développement"
+    },
+    {
+      "date": "2026-11-03T20:15:00+01:00",
+      "type": "question",
+      "ref": 3,
+      "texte": "Question 3 : Je voudrais embaucher un vendeur pour le marché du samedi matin : quel contrat choisir ? → branche « Recrutement »"
+    },
+    {
+      "date": "2026-11-04T09:30:00+01:00",
+      "type": "intervenant",
+      "texte": "Inès Lefèvre rejoint le dossier (ponctuel)"
+    }
+  ]
+}
