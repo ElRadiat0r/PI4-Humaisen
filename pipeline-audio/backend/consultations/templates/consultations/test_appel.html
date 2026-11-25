@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Test d'appel HUMAISEN</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 42rem; margin: 2rem auto; padding: 0 1rem; color: #1f2933; }
+    fieldset { border: 1px solid #cbd2d9; border-radius: 6px; margin-bottom: 1rem; }
+    input { width: 100%; padding: .4rem; box-sizing: border-box; font-family: monospace; }
+    button { margin: .25rem .25rem .25rem 0; padding: .45rem .8rem; cursor: pointer; }
+    #rec { display: none; color: #b42318; font-weight: bold; }
+    #log { background: #f5f7fa; border-radius: 6px; padding: .6rem; font: 12px/1.5 monospace; white-space: pre-wrap;
+           max-height: 18rem; overflow: auto; }
+  </style>
+</head>
+<body>
+  <h1>Test d'appel (développement)</h1>
+  <p>Page réservée au développement (absente hors <code>DJANGO_DEBUG=1</code>). Connectez-vous d'abord dans
+     <a href="/admin/login/?next=/test-appel/">l'admin</a> avec le compte du HumAI, puis ouvrez une fenêtre privée
+     avec le compte du client. Les données doivent être fictives.</p>
+
+  <fieldset>
+    <legend>Consultation</legend>
+    <label>Identifiant du rendez-vous (pour créer la consultation)
+      <input id="appointment" placeholder="uuid du rendez-vous"></label>
+    <button id="create">Créer / retrouver la consultation</button>
+    <label>Identifiant de la consultation <input id="consultation" placeholder="uuid de la consultation"></label>
+  </fieldset>
+
+  <fieldset>
+    <legend>Appel</legend>
+    <button id="start">Démarrer / reprendre (HumAI)</button>
+    <button id="join">Rejoindre</button>
+    <button id="mute" disabled>Couper le micro</button>
+    <button id="leave" disabled>Quitter la salle</button>
+    <button id="end">Terminer l'appel (HumAI)</button>
+    <button id="state">État</button>
+    <p id="rec">● Enregistrement <span id="recstate">en préparation… attendez avant de parler</span></p>
+  </fieldset>
+
+  <div id="log"></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/livekit-client@2.23.0/dist/livekit-client.umd.min.js"></script>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const log = (...parts) => { $("log").textContent = parts.join(" ") + "\n" + $("log").textContent; };
+    const csrf = () => (document.cookie.match(/csrftoken=([^;]+)/) || [])[1] || "";
+    let room = null;
+
+    async function api(path, method = "GET", body = null) {
+      const response = await fetch("/api/" + path, {
+        method, credentials: "same-origin",
+        headers: { "Content-Type": "application/json", "X-CSRFToken": csrf() },
+        body: body ? JSON.stringify(body) : null,
+      });
+      const data = await response.json().catch(() => ({}));
+      log(method, path, "→", response.status, JSON.stringify(data).slice(0, 400));
+      if (!response.ok) throw new Error(data.detail || response.status);
+      return data;
+    }
+    const cid = () => $("consultation").value.trim();
+
+    async function connect(join) {
+      if (!join.token) { log("Pas de jeton : LiveKit n'est pas configuré (LIVEKIT_URL)."); return; }
+      $("rec").style.display = join.recording ? "block" : "none";
+      const { Room, RoomEvent, Track } = LivekitClient;
+      room = new Room();
+      room.on(RoomEvent.TrackSubscribed, (track, pub, participant) => {
+        if (track.kind === Track.Kind.Audio) document.body.appendChild(track.attach());
+        log("audio reçu de", participant.identity);
+      });
+      room.on(RoomEvent.ParticipantConnected, (p) => log("arrivée :", p.identity));
+      room.on(RoomEvent.ParticipantDisconnected, (p) => log("départ :", p.identity));
+      // L'enregistrement de chaque piste démarre 1 à 3 s après la connexion : on ne l'annonce actif qu'à ce moment.
+      room.on(RoomEvent.RecordingStatusChanged, (active) => {
+        $("recstate").textContent = active ? "actif" : "arrêté";
+        log("enregistrement", active ? "actif" : "arrêté");
+      });
+      room.on(RoomEvent.Disconnected, () => { log("déconnecté de la salle"); setInCall(false); });
+      await room.connect(join.url, join.token);
+      if (room.isRecording) $("recstate").textContent = "actif";  // déjà actif (on arrive en second)
+      await room.localParticipant.setMicrophoneEnabled(true);
+      log("connecté comme", join.identity, "dans", join.room_name);
+      setInCall(true);
+    }
+    function setInCall(inCall) { $("mute").disabled = !inCall; $("leave").disabled = !inCall; }
+
+    $("create").onclick = async () => {
+      const c = await api("consultations/", "POST", { appointment_id: $("appointment").value.trim() });
+      $("consultation").value = c.id;
+    };
+    $("start").onclick = async () => { const c = await api(`consultations/${cid()}/start/`, "POST"); await connect(c.join); };
+    $("join").onclick = async () => connect(await api(`consultations/${cid()}/join/`, "POST"));
+    $("mute").onclick = async () => {
+      const on = room.localParticipant.isMicrophoneEnabled;
+      await room.localParticipant.setMicrophoneEnabled(!on);
+      $("mute").textContent = on ? "Rallumer le micro" : "Couper le micro";
+    };
+    $("leave").onclick = async () => { await room.disconnect(); };
+    $("end").onclick = async () => { await api(`consultations/${cid()}/end/`, "POST"); };
+    $("state").onclick = async () => { await api(`consultations/${cid()}/`); };
+  </script>
+</body>
+</html>

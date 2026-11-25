@@ -1,0 +1,87 @@
+{
+  "schema_version": 1,
+  "consultation_id": "3444a440-b855-5edc-bc9b-33bced225a03",
+  "appointment_id": "c25422e3-7bb8-5691-8334-e3356f9a4896",
+  "project_id": "4cade215-0371-5bcf-b2fc-513a2550fe82",
+  "version": 1,
+  "language": "fr",
+  "duration_s": 51.7,
+  "stt_provider": "sample",
+  "stt_model": "manuel",
+  "created_at": "2026-11-18T10:00:00Z",
+  "segments": [
+    {
+      "id": 0,
+      "start": 0.0,
+      "end": 6.0,
+      "speaker": "client",
+      "text": "Bonjour, j'ai des traces d'humidité sur un mur de la chambre depuis l'hiver dernier.",
+      "recording_part": 1,
+      "recording_offset_s": 0.0
+    },
+    {
+      "id": 1,
+      "start": 6.6,
+      "end": 11.3,
+      "speaker": "humai",
+      "text": "Bonjour. Les traces sont plutôt en bas du mur ou près du plafond ?",
+      "recording_part": 1,
+      "recording_offset_s": 6.6
+    },
+    {
+      "id": 2,
+      "start": 11.9,
+      "end": 16.5,
+      "speaker": "client",
+      "text": "En bas, sur environ quarante centimètres, et la peinture cloque.",
+      "recording_part": 1,
+      "recording_offset_s": 11.9
+    },
+    {
+      "id": 3,
+      "start": 17.1,
+      "end": 24.3,
+      "speaker": "humai",
+      "text": "Ça ressemble à des remontées capillaires plus qu'à de la condensation. Le mur donne sur l'extérieur ?",
+      "recording_part": 1,
+      "recording_offset_s": 17.1
+    },
+    {
+      "id": 4,
+      "start": 24.9,
+      "end": 29.5,
+      "speaker": "client",
+      "text": "Oui, c'est un mur de façade, la maison date des années cinquante.",
+      "recording_part": 1,
+      "recording_offset_s": 24.9
+    },
+    {
+      "id": 5,
+      "start": 30.1,
+      "end": 39.2,
+      "speaker": "humai",
+      "text": "Avant tout devis, faites un diagnostic humidité par un professionnel indépendant, pas par une entreprise qui vend le traitement.",
+      "recording_part": 1,
+      "recording_offset_s": 30.1
+    },
+    {
+      "id": 6,
+      "start": 39.8,
+      "end": 41.8,
+      "speaker": "client",
+      "text": "D'accord. Et en attendant ?",
+      "recording_part": 1,
+      "recording_offset_s": 39.8
+    },
+    {
+      "id": 7,
+      "start": 42.4,
+      "end": 50.7,
+      "speaker": "humai",
+      "text": "Aérez la pièce tous les jours et décollez les meubles du mur. Je vous liste les questions à poser au diagnostiqueur.",
+      "recording_part": 1,
+      "recording_offset_s": 42.4
+    }
+  ],
+  "full_text": "Bonjour, j'ai des traces d'humidité sur un mur de la chambre depuis l'hiver dernier. Bonjour. Les traces sont plutôt en bas du mur ou près du plafond ? En bas, sur environ quarante centimètres, et la peinture cloque. Ça ressemble à des remontées capillaires plus qu'à de la condensation. Le mur donne sur l'extérieur ? Oui, c'est un mur de façade, la maison date des années cinquante. Avant tout devis, faites un diagnostic humidité par un professionnel indépendant, pas par une entreprise qui vend le traitement. D'accord. Et en attendant ? Aérez la pièce tous les jours et décollez les meubles du mur. Je vous liste les questions à poser au diagnostiqueur."
+}

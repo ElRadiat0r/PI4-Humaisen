@@ -1,0 +1,20 @@
+# Serveur LiveKit de DÉVELOPPEMENT (docker compose --profile livekit up -d). Clés de dev uniquement :
+# en production, clés générées (lk create-token / livekit-server generate-keys) et passées par l'environnement.
+port: 7880
+rtc:
+  tcp_port: 7881
+  udp_port: 7882          # un seul port UDP (multiplexé) : simple à publier depuis Docker
+  use_external_ip: false
+  node_ip: 127.0.0.1      # le navigateur tourne sur la même machine
+redis:
+  address: redis:6379     # partagé avec l'egress (et Celery)
+keys:
+  devkey: humaisen-dev-secret-0123456789abcdef
+room:
+  auto_create: false      # seule l'API Django crée les salles : c'est elle qui y attache l'enregistrement
+webhook:
+  api_key: devkey
+  urls:
+    - http://host.docker.internal:8000/api/webhooks/livekit/
+logging:
+  level: info

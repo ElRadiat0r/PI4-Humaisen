@@ -1,0 +1,6 @@
+# Données locales du module (jamais commitées)
+backend/db.sqlite3
+backend/media/
+backend/.env
+.venv/
+__pycache__/
