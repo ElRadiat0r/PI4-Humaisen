@@ -1,0 +1,1 @@
+{% extends 'compte_rendu/base.html' %}{% block content %}<section><h1>Se connecter</h1><p>Retrouvez les comptes rendus accessibles avec votre compte.</p><form method="post">{% csrf_token %}{{ form.as_p }}<input type="hidden" name="next" value="{{ next }}"><button>Connexion</button></form></section>{% endblock %}
