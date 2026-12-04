@@ -10,6 +10,8 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from .models import AvailabilitySlot, Appointment
+from . import services
+from .serializers import CancelSerializer, RescheduleSerializer
 from django.db.models import Q
 from .permissions import require_expert, require_booking, is_admin
 from .serializers import (
@@ -99,116 +101,21 @@ class AppointmentViewSet(viewsets.ModelViewSet):
     def create(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-
-        require_booking(request.user, serializer.validated_data["project"])
-        slot = serializer.validated_data["slot"]
-
-        with transaction.atomic():
-            locked_slot = AvailabilitySlot.objects.select_for_update().get(
-                pk=slot.pk
-            )
-
-            if not locked_slot.is_available:
-                return Response(
-                    {"error": "This slot is unavailable."},
-                    status=status.HTTP_409_CONFLICT,
-                )
-
-            if locked_slot.appointments.filter(
-                status=Appointment.Status.CONFIRMED
-            ).exists():
-                return Response(
-                    {"error": "This slot is already booked."},
-                    status=status.HTTP_409_CONFLICT,
-                )
-
-            try:
-                with transaction.atomic():
-                    appointment = serializer.save()
-            except IntegrityError:
-                return Response(
-                    {"error": "This slot has already been booked."},
-                    status=status.HTTP_409_CONFLICT,
-                )
-
-        return Response(
-            AppointmentSerializer(appointment).data,
-            status=status.HTTP_201_CREATED,
-        )
+        appointment = services.book(request.user, serializer.validated_data)
+        return Response(self.get_serializer(appointment).data, status=status.HTTP_201_CREATED)
 
     @action(detail=True, methods=["post"])
     def cancel(self, request, pk=None):
-        appointment = self.get_object()
-
-        if appointment.status != Appointment.Status.CONFIRMED:
-            return Response(
-                {"error": "Only confirmed appointments can be cancelled."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
-        appointment.status = Appointment.Status.CANCELLED
-        appointment.cancellation_reason = request.data.get("reason", "")
-        appointment.save()
-
+        data = CancelSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        appointment = services.change_appointment(request.user, self.get_object(), "cancel", reason=data.validated_data["reason"])
         return Response(self.get_serializer(appointment).data)
 
     @action(detail=True, methods=["post"])
     def reschedule(self, request, pk=None):
-        appointment = self.get_object()
-        new_slot_id = request.data.get("slot_id")
-
-        if appointment.status != Appointment.Status.CONFIRMED:
-            return Response(
-                {"error": "Only confirmed appointments can be rescheduled."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
-        if not new_slot_id:
-            return Response(
-                {"error": "slot_id is required."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
-        try:
-            with transaction.atomic():
-                new_slot = AvailabilitySlot.objects.select_for_update().get(
-                    pk=new_slot_id
-                )
-
-                if new_slot.expert_id != appointment.expert_id:
-                    return Response(
-                        {"error": "The new slot belongs to another expert."},
-                        status=status.HTTP_400_BAD_REQUEST,
-                    )
-
-                if not new_slot.is_available:
-                    return Response(
-                        {"error": "The new slot is unavailable."},
-                        status=status.HTTP_409_CONFLICT,
-                    )
-
-                if new_slot.appointments.filter(
-                    status=Appointment.Status.CONFIRMED
-                ).exclude(pk=appointment.pk).exists():
-                    return Response(
-                        {"error": "The new slot is already booked."},
-                        status=status.HTTP_409_CONFLICT,
-                    )
-
-                appointment.slot = new_slot
-                appointment.save()
-
-        except AvailabilitySlot.DoesNotExist:
-            return Response(
-                {"error": "Slot not found."},
-                status=status.HTTP_404_NOT_FOUND,
-            )
-        except IntegrityError:
-            return Response(
-                {"error": "The new slot has already been booked."},
-                status=status.HTTP_409_CONFLICT,
-            )
-
+        data = RescheduleSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        appointment = services.change_appointment(request.user, self.get_object(), "reschedule", slot_id=data.validated_data["slot_id"])
         return Response(self.get_serializer(appointment).data)
 
 

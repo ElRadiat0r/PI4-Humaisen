@@ -5,6 +5,8 @@ P3 et P5 doivent utiliser change_status() pour modifier le statut.
 """
 
 from rest_framework.exceptions import ValidationError
+from django.db import transaction
+from .models import Project
 
 from .choices import ProjectStatus as S
 
@@ -68,6 +70,10 @@ def submit_project(project):
     return change_status(project, S.SUBMITTED)
 
 
+@transaction.atomic
 def cancel_project(project):
     """Annule un dossier si son statut actuel le permet."""
+    project = Project.objects.select_for_update().get(pk=project.pk)
+    if project.appointments.filter(status="confirmed").exists():
+        raise ValidationError({"status": "Cancel the active appointment before cancelling this project."})
     return change_status(project, S.CANCELLED)

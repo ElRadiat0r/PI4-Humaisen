@@ -179,3 +179,28 @@ class AgendaPermissionTests(AgendaAPITests):
     def test_invalid_project_id_is_rejected(self):
         response = self.client.post("/api/appointments/", {"project_id": 999999, "expert_id": self.expert.pk, "consultation_id": 5, "slot": self.slot.pk}, format="json")
         self.assertEqual(response.status_code, 400)
+
+
+class AgendaTransactionTests(AgendaAPITests):
+    def test_booking_and_cancellation_update_project(self):
+        response = self.create_appointment()
+        self.project.refresh_from_db()
+        self.assertEqual((self.project.status, self.project.assigned_expert_id), ("SCHEDULED", self.expert.pk))
+        blocked = self.client.post(f"/api/projects/{self.project.pk}/cancel/")
+        self.assertEqual(blocked.status_code, 400)
+        self.client.post(f"/api/appointments/{response.data['id']}/cancel/")
+        self.project.refresh_from_db()
+        self.assertEqual((self.project.status, self.project.assigned_expert_id), ("SUBMITTED", None))
+
+    def test_overlapping_different_slots_are_not_double_booked(self):
+        self.assertEqual(self.create_appointment().status_code, 201)
+        other = Project.objects.create(owner=self.user, title="Other", description="Another detailed project", status="SUBMITTED")
+        overlap = AvailabilitySlot.objects.create(expert=self.expert, starts_at=self.start + timedelta(minutes=15), ends_at=self.end + timedelta(minutes=15))
+        response = self.client.post("/api/appointments/", {"project_id": other.pk, "expert_id": self.expert.pk, "slot": overlap.pk, "consultation_id": 9}, format="json")
+        self.assertEqual(response.status_code, 409)
+
+    def test_cancelled_appointment_cannot_be_rescheduled(self):
+        created = self.create_appointment()
+        url = f"/api/appointments/{created.data['id']}/"
+        self.client.post(url + "cancel/")
+        self.assertEqual(self.client.post(url + "reschedule/", {"slot_id": self.slot.pk}, format="json").status_code, 409)

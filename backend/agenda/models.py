@@ -63,7 +63,8 @@ class Appointment(models.Model):
                 fields=["slot"],
                 condition=Q(status="confirmed"),
                 name="one_confirmed_appointment_per_slot",
-            )
+            ),
+            models.UniqueConstraint(fields=["project"], condition=Q(status="confirmed"), name="one_confirmed_appointment_per_project")
         ]
 
     def __str__(self):

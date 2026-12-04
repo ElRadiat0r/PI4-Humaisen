@@ -61,3 +61,11 @@ class AppointmentSerializer(serializers.ModelSerializer):
                 )
 
         return data
+
+
+class CancelSerializer(serializers.Serializer):
+    reason = serializers.CharField(required=False, default="", allow_blank=True, max_length=2000)
+
+
+class RescheduleSerializer(serializers.Serializer):
+    slot_id = serializers.IntegerField(min_value=1)

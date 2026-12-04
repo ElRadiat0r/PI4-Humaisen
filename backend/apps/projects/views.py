@@ -66,6 +66,8 @@ class ProjectViewSet(viewsets.ModelViewSet):
         serializer.save()
 
     def perform_destroy(self, instance):
+        if instance.appointments.exists():
+            raise ValidationError({"status": "Projects with appointment history must be retained."})
         if not is_admin(self.request.user) and instance.status not in services.DELETABLE_STATUSES:
             raise ValidationError(
                 {"status": "Seul un dossier brouillon ou annulé peut être supprimé."}
@@ -149,6 +151,8 @@ class AttachmentViewSet(
         serializer.save(project=project)
 
     def perform_destroy(self, instance):
+        if instance.appointments.exists():
+            raise ValidationError({"status": "Projects with appointment history must be retained."})
         user = self.request.user
 
         if not (
