@@ -12,6 +12,10 @@ def verify_legacy_ids(apps, schema_editor):
     for appt in Appointment.objects.select_related("slot"):
         if appt.expert_id != appt.slot.expert_id:
             raise RuntimeError("Legacy appointment/slot expert mismatch: reconcile before migration.")
+        if appt.status == "confirmed":
+            project = Project.objects.get(pk=appt.project_id)
+            if project.status != "SCHEDULED" or project.assigned_expert_id != appt.expert_id:
+                raise RuntimeError("Legacy confirmed appointments require their genuine project to be SCHEDULED and assigned to the same expert. Review and reconcile project state before migration.")
 
 
 class Migration(migrations.Migration):

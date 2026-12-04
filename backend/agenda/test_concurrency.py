@@ -1,0 +1,100 @@
+"""Real PostgreSQL connections: SQLite cannot establish these locking guarantees."""
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
+from datetime import timedelta
+from unittest import skipUnless
+from django.db import connection, connections, close_old_connections
+from django.test import TransactionTestCase
+from django.contrib.auth import get_user_model
+from django.utils import timezone
+from rest_framework.test import APIClient
+from apps.experts.models import ExpertProfile
+from apps.projects.models import Project
+from .models import Appointment, AvailabilitySlot
+
+
+@skipUnless(connection.vendor == "postgresql", "Concurrency guarantees require PostgreSQL")
+class AgendaConcurrencyTests(TransactionTestCase):
+    def setUp(self):
+        User = get_user_model()
+        self.admin = User.objects.create_user(email="parallel@test.test", role="admin")
+        expert_user = User.objects.create_user(email="parallel.expert@test.test", role="humai")
+        self.expert = ExpertProfile.objects.create(user=expert_user, verification_status="VERIFIED")
+        self.projects = [Project.objects.create(owner=self.admin, title=f"Parallel {i}", description="A synthetic project for transaction checks.", status="SUBMITTED") for i in range(2)]
+        start = timezone.now() + timedelta(days=4)
+        self.slots = [AvailabilitySlot.objects.create(expert=self.expert, starts_at=start+timedelta(minutes=30*i), ends_at=start+timedelta(hours=1,minutes=30*i)) for i in range(2)]
+
+    def payload(self, project, slot):
+        return {"project_id": project.pk, "expert_id": slot.expert_id, "slot": slot.pk, "consultation_id": 1}
+
+    def race(self, *requests):
+        barrier = Barrier(len(requests))
+        user_id = self.admin.pk
+        def worker(request):
+            close_old_connections()
+            try:
+                client = APIClient()
+                client.force_authenticate(get_user_model().objects.get(pk=user_id))
+                barrier.wait(timeout=10)
+                method, url, data = request
+                response = getattr(client, method)(url, data, format="json")
+                return response.status_code
+            finally:
+                connections.close_all()
+        with ThreadPoolExecutor(max_workers=len(requests)) as pool:
+            return list(pool.map(worker, requests))
+
+    def test_same_slot_accepts_one_booking(self):
+        results = self.race(*[("post", "/api/appointments/", self.payload(project, self.slots[0])) for project in self.projects])
+        self.assertEqual(sorted(results), [201, 409])
+        self.assertEqual(Appointment.objects.filter(status="confirmed").count(), 1)
+
+    def test_overlapping_slots_accept_one_booking(self):
+        results = self.race(*[("post", "/api/appointments/", self.payload(project, slot)) for project, slot in zip(self.projects, self.slots)])
+        self.assertEqual(sorted(results), [201, 409])
+        self.assertEqual(Appointment.objects.filter(status="confirmed").count(), 1)
+
+    def test_same_project_cannot_book_two_experts(self):
+        user = get_user_model().objects.create_user(email="second.parallel@test.test", role="humai")
+        other = ExpertProfile.objects.create(user=user, verification_status="VERIFIED")
+        other_slot = AvailabilitySlot.objects.create(expert=other, starts_at=self.slots[0].starts_at, ends_at=self.slots[0].ends_at)
+        results = self.race(*[("post", "/api/appointments/", self.payload(self.projects[0], slot)) for slot in (self.slots[0], other_slot)])
+        self.assertEqual(sorted(results), [201, 409])
+        appointment = Appointment.objects.get(status="confirmed")
+        self.projects[0].refresh_from_db()
+        self.assertEqual(self.projects[0].assigned_expert_id, appointment.expert_id)
+
+    def booked(self):
+        client = APIClient()
+        client.force_authenticate(self.admin)
+        response = client.post("/api/appointments/", self.payload(self.projects[0], self.slots[0]), format="json")
+        self.assertEqual(response.status_code, 201)
+        return Appointment.objects.get(pk=response.data["id"])
+
+    def test_cancel_racing_reschedule_never_resurrects(self):
+        appointment = self.booked()
+        url = f"/api/appointments/{appointment.pk}/"
+        results = self.race(("post", url+"cancel/", {"reason": "Concurrent cancellation"}), ("post", url+"reschedule/", {"slot_id": self.slots[1].pk}))
+        self.assertEqual(results[0], 200)
+        self.assertIn(results[1], [200, 409])
+        appointment.refresh_from_db()
+        self.projects[0].refresh_from_db()
+        self.assertEqual(appointment.status, "cancelled")
+        self.assertEqual(self.projects[0].status, "SUBMITTED")
+        self.assertIsNone(self.projects[0].assigned_expert_id)
+
+    def test_block_racing_booking_never_leaves_booked_blocked_slot(self):
+        results = self.race(("post", "/api/appointments/", self.payload(self.projects[0], self.slots[0])), ("patch", f"/api/availability/{self.slots[0].pk}/", {"is_available": False}))
+        self.slots[0].refresh_from_db()
+        booked = Appointment.objects.filter(slot=self.slots[0], status="confirmed").exists()
+        self.assertIn(results, ([201, 409], [409, 200]))
+        self.assertFalse(booked and not self.slots[0].is_available)
+
+    def test_two_reschedules_keep_one_consistent_appointment(self):
+        appointment = self.booked()
+        other_slot = AvailabilitySlot.objects.create(expert=self.expert, starts_at=self.slots[0].starts_at+timedelta(days=1), ends_at=self.slots[0].ends_at+timedelta(days=1))
+        results = self.race(*[("post", f"/api/appointments/{appointment.pk}/reschedule/", {"slot_id": slot.pk}) for slot in (self.slots[1], other_slot)])
+        self.assertEqual(results, [200, 200])
+        appointment.refresh_from_db()
+        self.assertIn(appointment.slot_id, [self.slots[1].pk, other_slot.pk])
+        self.assertEqual(Appointment.objects.filter(status="confirmed").count(), 1)

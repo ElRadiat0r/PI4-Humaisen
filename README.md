@@ -1,28 +1,15 @@
 # PI4-Humaisen
-L’expertise humaine, augmentée par l’IA
 
+L'expertise humaine, augmentée par l'IA : plateforme de mise en relation entre
+clients et experts HumAI, projet PI² n°127.
 
-humaisen/
-├── backend/
-│   ├── manage.py
-│   ├── requirements.txt
-│   ├── .env.example
-│   ├── config/                  # P1
-│   │   ├── settings/
-│   │   │   ├── base.py
-│   │   │   ├── dev.py
-│   │   │   └── prod.py
-│   │   ├── urls.py              # inclut les urls de chaque app
-│   │   ├── asgi.py
-│   │   └── wsgi.py
-│   └── apps/
-│       ├── core/                # P1 : permissions de base, utilitaires
-│       ├── accounts/            # P1 : User, rôles, auth
-│       ├── projects/            # P2 ← vous
-│       ├── experts/             # P2 ← vous
-│       ├── scheduling/          # P3 : AvailabilitySlot, Appointment
-│       ├── matching/            # P3 : score et justification
-│       └── reports/             # P5 : restitution, IA
-├── frontend/                    # P4
-├── docs/                        # P5 : contrats d'API, documentation
-└── README.md
+Le backend Django/PostgreSQL réunit les comptes et JWT (`accounts`), les dossiers
+et profils (`apps.projects`, `apps.experts`), et les disponibilités, rendez-vous
+et matching (`agenda`). Le [contrat P3](backend/agenda/README.md) décrit les API,
+les permissions, les migrations et les tests PostgreSQL.
+
+Les composants de restitution P5 sont dans `backend/apps/reports` et
+`frontend/src/person5`. Leur [contrat d'intégration](backend/API_CONTRACT_P5.md)
+décrit les raccords encore nécessaires. Les interfaces React de l'équipe ne sont
+pas encore réunies sur `main` : ce dépôt ne constitue pas encore un MVP complet
+validé de bout en bout.

@@ -65,11 +65,6 @@ class AppointmentSerializer(serializers.ModelSerializer):
         expert_id = getattr(data.get("expert"), "pk", None)
 
         if slot:
-            if not slot.is_available:
-                raise serializers.ValidationError(
-                    "This time slot is unavailable."
-                )
-
             if expert_id != slot.expert_id:
                 raise serializers.ValidationError(
                     "The selected slot does not belong to this expert."

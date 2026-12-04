@@ -1,4 +1,5 @@
 from django.db.models import Count
+from django.db import transaction
 from django.shortcuts import get_object_or_404
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework import mixins, status, viewsets
@@ -65,16 +66,18 @@ class ProjectViewSet(viewsets.ModelViewSet):
             )
         serializer.save()
 
+    @transaction.atomic
     def perform_destroy(self, instance):
+        instance = get_object_or_404(Project.objects.select_for_update(), pk=instance.pk)
         if instance.appointments.exists():
             raise ValidationError({"status": "Projects with appointment history must be retained."})
         if not is_admin(self.request.user) and instance.status not in services.DELETABLE_STATUSES:
             raise ValidationError(
                 {"status": "Seul un dossier brouillon ou annulé peut être supprimé."}
             )
-        for attachment in instance.attachments.all():
-            attachment.file.delete(save=False)
+        files = [attachment.file for attachment in instance.attachments.all()]
         instance.delete()
+        transaction.on_commit(lambda: [file.delete(save=False) for file in files])
 
     @action(detail=True, methods=["post"])
     def submit(self, request, pk=None):

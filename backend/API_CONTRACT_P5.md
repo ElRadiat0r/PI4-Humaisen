@@ -2,6 +2,16 @@
 
 ## État du lot
 
+Mise à jour des raccords P1/P2/P3 au 5 décembre 2026 : les apps `experts` et
+`projects`, leurs routes et migrations sont maintenant intégrées sur `main`.
+Les rôles P2 sont alignés sur les valeurs minuscules P1 ; une réservation P3
+affecte `Project.assigned_expert` et passe le dossier à `SCHEDULED`, et son
+annulation restaure `SUBMITTED`. Les mentions de ces raccords « à faire » dans
+la description historique ci-dessous sont donc résolues. Le raccord de
+`apps.reports`, ses routes, les écrans React et le démarrage effectif d'une
+consultation restent à réaliser par les responsables concernés ; ce lot agenda
+ne les présente pas comme opérationnels.
+
 Le lot Personne 5 est isolé sur sa branche. Pour respecter la propriété des
 fichiers, `config/settings.py`, `config/urls.py`, les vues P2/P3 et l'application
 React existante ne sont pas modifiés. Le module de restitution et son composant

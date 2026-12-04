@@ -15,7 +15,7 @@ from apps.experts.models import ExpertProfile, ExpertSkill, Skill
 from apps.projects.models import Project
 
 
-class AgendaAPITests(APITestCase):
+class AgendaFixture(APITestCase):
 
     def setUp(self):
         User = get_user_model()
@@ -53,6 +53,7 @@ class AgendaAPITests(APITestCase):
             format="json",
         )
 
+class AgendaAPITests(AgendaFixture):
     def test_list_availability(self):
         response = self.client.get("/api/availability/")
 
@@ -165,7 +166,7 @@ class AgendaAPITests(APITestCase):
         self.assertEqual(response.data["results"][0]["expert_id"], self.expert.pk)
 
 
-class AgendaPermissionTests(AgendaAPITests):
+class AgendaPermissionTests(AgendaFixture):
     def test_client_cannot_manage_expert_slots(self):
         user = get_user_model().objects.create_user(email="other@test.test", role="client")
         self.client.force_authenticate(user)
@@ -183,8 +184,22 @@ class AgendaPermissionTests(AgendaAPITests):
         response = self.client.post("/api/appointments/", {"project_id": 999999, "expert_id": self.expert.pk, "consultation_id": 5, "slot": self.slot.pk}, format="json")
         self.assertEqual(response.status_code, 400)
 
+    def test_expert_can_manage_only_own_slots_and_read_own_appointments(self):
+        self.create_appointment()
+        self.client.force_authenticate(self.expert.user)
+        self.assertEqual(len(self.client.get("/api/appointments/").data), 1)
+        user = get_user_model().objects.create_user(email="unrelated.expert@test.test", role="humai")
+        self.client.force_authenticate(user)
+        self.assertEqual(self.client.get("/api/appointments/").data, [])
+        self.assertEqual(self.client.patch(f"/api/availability/{self.slot.pk}/", {"note": "unauthorized"}, format="json").status_code, 403)
 
-class AgendaTransactionTests(AgendaAPITests):
+    def test_unauthenticated_access_is_rejected(self):
+        self.client.force_authenticate(None)
+        for url in ("/api/availability/", "/api/appointments/"):
+            self.assertEqual(self.client.get(url).status_code, 401)
+
+
+class AgendaTransactionTests(AgendaFixture):
     def test_booking_and_cancellation_update_project(self):
         response = self.create_appointment()
         self.project.refresh_from_db()
@@ -209,7 +224,7 @@ class AgendaTransactionTests(AgendaAPITests):
         self.assertEqual(self.client.post(url + "reschedule/", {"slot_id": self.slot.pk}, format="json").status_code, 409)
 
 
-class SlotMutationTests(AgendaAPITests):
+class SlotMutationTests(AgendaFixture):
     def test_booked_slot_cannot_be_moved_blocked_or_deleted(self):
         self.create_appointment()
         url = f"/api/availability/{self.slot.pk}/"
@@ -223,7 +238,7 @@ class SlotMutationTests(AgendaAPITests):
         self.assertEqual(response.status_code, 400)
 
 
-class MatchingValidationTests(AgendaAPITests):
+class MatchingValidationTests(AgendaFixture):
     def matching(self, **overrides):
         body = {"required_skills": ["Python"], "starts_at": self.start.isoformat(), "ends_at": self.end.isoformat()}
         body.update(overrides)
@@ -250,6 +265,21 @@ class MatchingValidationTests(AgendaAPITests):
         self.assertEqual(self.client.patch(f"/api/availability/{self.slot.pk}/", {"starts_at": self.start.replace(tzinfo=None).isoformat()}, format="json").status_code, 400)
         self.assertEqual(self.client.get("/api/availability/?expert_id=abc").status_code, 400)
         self.assertEqual(self.client.get("/api/appointments/?project_id=abc").status_code, 400)
+
+    def test_matching_query_count_does_not_grow_per_expert(self):
+        from django.test.utils import CaptureQueriesContext
+        from django.db import connection
+        with CaptureQueriesContext(connection) as first:
+            self.assertEqual(self.matching().status_code, 200)
+        for i in range(5):
+            user = get_user_model().objects.create_user(email=f"batch-{i}@test.test", role="humai")
+            expert = ExpertProfile.objects.create(user=user, verification_status="VERIFIED")
+            ExpertSkill.objects.create(expert=expert, skill=Skill.objects.get(name="Python"))
+            AvailabilitySlot.objects.create(expert=expert, starts_at=self.start, ends_at=self.end)
+        with CaptureQueriesContext(connection) as several:
+            self.assertEqual(len(self.matching().data["results"]), 6)
+        self.assertEqual(len(first), len(several))
+        self.assertLessEqual(len(several), 3)
 
     def test_slot_expert_cannot_be_reassigned(self):
         other_user = get_user_model().objects.create_user(email="secondexpert@test.test", role="humai")
