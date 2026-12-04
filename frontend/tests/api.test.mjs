@@ -108,6 +108,60 @@ test("logout calls the blacklist endpoint and clears local state even offline", 
   assert.equal(localStorage.getItem("humaisenRefresh"), null);
 });
 
+test("an obsolete refresh network failure cannot clear a newer login", async () => {
+  saveTokens({ access: "old", refresh: "old-refresh" });
+  let rejectRefresh;
+  globalThis.fetch = async (url) => url.endsWith("auth/token/refresh/") ? new Promise((_resolve, reject) => { rejectRefresh = reject; }) : json({}, 401);
+  const pending = api("projects/");
+  while (!rejectRefresh) await new Promise((done) => setTimeout(done, 0));
+  saveTokens({ access: "new", refresh: "new-refresh" });
+  rejectRefresh(new Error("old network request failed"));
+  await assert.rejects(pending, /old network/);
+  assert.equal(localStorage.getItem("humaisenAccess"), "new");
+});
+
+test("a delayed session check cannot replace a newer login", async () => {
+  saveTokens({ access: "old", refresh: "old-r" });
+  localStorage.setItem("currentUser", JSON.stringify({ id: 1, role: "client" }));
+  let finish;
+  globalThis.fetch = async () => new Promise((resolve) => { finish = resolve; });
+  const pending = auth.verifySession();
+  saveTokens({ access: "new", refresh: "new-r" });
+  localStorage.setItem("currentUser", JSON.stringify({ id: 2, role: "humai" }));
+  finish(json({ id: 1, role: "client" }));
+  assert.equal((await pending).id, 2);
+  assert.equal(auth.getCurrentUser().id, 2);
+});
+
+test("a delayed forbidden session check cannot remove a newer login", async () => {
+  saveTokens({ access: "old", refresh: "old-r" });
+  localStorage.setItem("currentUser", JSON.stringify({ id: 1, role: "client" }));
+  let finish;
+  globalThis.fetch = async () => new Promise((resolve) => { finish = resolve; });
+  const pending = auth.verifySession();
+  saveTokens({ access: "new", refresh: "new-r" });
+  localStorage.setItem("currentUser", JSON.stringify({ id: 2, role: "humai" }));
+  finish(json({ detail: "Old request forbidden" }, 403));
+  await assert.rejects(pending, (error) => error.status === 403);
+  assert.equal(auth.getCurrentUser().id, 2);
+});
+
+test("project helpers use server fields, multipart upload and protected download", async () => {
+  const projects = await import("../src/projects.js");
+  const calls = [];
+  globalThis.fetch = async (url, options) => {
+    calls.push({ url, options });
+    return url.endsWith("download/") ? new Response("synthetic file") : json({ id: 4 }, 201);
+  };
+  await projects.createProject({ title: "A draft", domain: "IT", consent_ai_analysis: false });
+  await projects.uploadAttachment(4, new Blob(["synthetic upload"]));
+  const blob = await projects.downloadAttachment(4, 8);
+  assert.equal(JSON.parse(calls[0].options.body).domain, "IT");
+  assert.ok(calls[1].options.body instanceof FormData);
+  assert.ok(calls[2].url.endsWith("projects/4/attachments/8/download/"));
+  assert.equal(await blob.text(), "synthetic file");
+});
+
 test("relative source imports match real filename case for Linux builds", () => {
   const root = resolve("src");
   const walk = (path) => readdirSync(path, { withFileTypes: true }).flatMap((entry) => entry.isDirectory() ? walk(join(path, entry.name)) : [join(path, entry.name)]);

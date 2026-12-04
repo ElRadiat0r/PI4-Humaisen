@@ -8,8 +8,10 @@ router.register("projects", ProjectViewSet, basename="project")
 
 attachment_list = AttachmentViewSet.as_view({"get": "list", "post": "create"})
 attachment_detail = AttachmentViewSet.as_view({"delete": "destroy"})
+attachment_download = AttachmentViewSet.as_view({"get": "download"})
 
 urlpatterns = [
+    path("projects/<int:project_pk>/attachments/<int:pk>/download/", attachment_download, name="project-attachment-download"),
     path("projects/<int:project_pk>/attachments/", attachment_list, name="project-attachment-list"),
     path(
         "projects/<int:project_pk>/attachments/<int:pk>/",

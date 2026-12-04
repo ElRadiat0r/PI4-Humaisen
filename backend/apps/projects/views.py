@@ -1,5 +1,6 @@
 from django.db.models import Count
 from django.db import transaction
+from django.http import FileResponse
 from django.shortcuts import get_object_or_404
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework import mixins, status, viewsets
@@ -101,6 +102,14 @@ class AttachmentViewSet(
     permission_classes = [IsAuthenticated]
     parser_classes = [MultiPartParser, FormParser]
 
+    def download(self, request, *args, **kwargs):
+        attachment = self.get_object()
+        try:
+            file = attachment.file.open("rb")
+        except FileNotFoundError:
+            raise NotFound("The attachment is no longer available.")
+        return FileResponse(file, as_attachment=True, filename=attachment.original_name)
+
     def get_project(self):
         if not hasattr(self, "_project"):
             project = get_object_or_404(
@@ -154,8 +163,6 @@ class AttachmentViewSet(
         serializer.save(project=project)
 
     def perform_destroy(self, instance):
-        if instance.appointments.exists():
-            raise ValidationError({"status": "Projects with appointment history must be retained."})
         user = self.request.user
 
         if not (

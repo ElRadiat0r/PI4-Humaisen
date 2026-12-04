@@ -70,7 +70,7 @@ async function refreshAccess() {
         saveTokens({ access: result.data.access, refresh: result.data.refresh || refresh });
         return true;
       } catch (error) {
-        clearTokens();
+        if (localStorage.getItem(REFRESH_KEY) === refresh) clearTokens();
         throw error;
       } finally {
         refreshInFlight = null;
@@ -81,14 +81,15 @@ async function refreshAccess() {
 }
 
 export async function api(path, options = {}, retry = true) {
-  const { response, data } = await send(path, options, getAccessToken());
+  const sentAccess = getAccessToken();
+  const { response, data } = await send(path, options, sentAccess);
   if (response.status === 401 && retry && localStorage.getItem(REFRESH_KEY)) {
     if (await refreshAccess()) {
       return api(path, options, false);
     }
   }
   if (!response.ok) {
-    if (response.status === 401 && getAccessToken()) clearTokens();
+    if (response.status === 401 && getAccessToken() === sentAccess && sentAccess) clearTokens();
     throw new ApiError(errorMessage(data, `Request failed (${response.status})`), response.status);
   }
   return data;

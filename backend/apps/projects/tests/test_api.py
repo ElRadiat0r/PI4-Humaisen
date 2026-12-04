@@ -252,6 +252,27 @@ class ProjectAttachmentAPITests(APITestCase):
             1,
         )
 
+    def test_attachment_download_requires_project_access(self):
+        attachment = ProjectAttachment.objects.create(project=self.project,
+            file=SimpleUploadedFile("private.txt", b"Private test bytes"),
+            original_name="private.txt", size=18)
+        url = reverse("project-attachment-download", kwargs={"project_pk": self.project.pk, "pk": attachment.pk})
+        self.client.force_authenticate(self.client_user)
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(b"".join(response.streaming_content), b"Private test bytes")
+        self.client.force_authenticate(self.other_client)
+        self.assertEqual(self.client.get(url).status_code, 404)
+
+    def test_owner_can_delete_attachment(self):
+        attachment = ProjectAttachment.objects.create(project=self.project,
+            file=SimpleUploadedFile("delete.txt", b"Delete test bytes"),
+            original_name="delete.txt", size=17)
+        self.client.force_authenticate(self.client_user)
+        url = reverse("project-attachment-detail", kwargs={"project_pk": self.project.pk, "pk": attachment.pk})
+        self.assertEqual(self.client.delete(url).status_code, 204)
+        self.assertFalse(ProjectAttachment.objects.filter(pk=attachment.pk).exists())
+
     def test_other_client_cannot_list_attachments(self):
         self.client.force_authenticate(user=self.other_client)
 

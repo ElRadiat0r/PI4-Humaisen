@@ -24,11 +24,15 @@ export async function login(email, password) {
 }
 
 export async function verifySession() {
-  if (!getAccessToken()) return null;
+  const access = getAccessToken();
+  if (!access) return null;
+  const current = localStorage.getItem(CURRENT_KEY);
   try {
-    return storeUser(await api("auth/me/"));
+    const user = await api("auth/me/");
+    if (localStorage.getItem(CURRENT_KEY) !== current) return getCurrentUser();
+    return storeUser(user);
   } catch (error) {
-    if (error.status === 401 || error.status === 403) clearTokens();
+    if ((error.status === 401 || error.status === 403) && localStorage.getItem(CURRENT_KEY) === current && getAccessToken() === access) clearTokens();
     throw error;
   }
 }
