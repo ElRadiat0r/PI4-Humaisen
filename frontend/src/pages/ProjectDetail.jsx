@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { getCurrentUser } from "../auth";
+import { getCurrentUser, homeForRole } from "../auth";
 import useResource from "../useResource";
 import { apiList } from "../api";
 import { DOMAINS, updateProject, submitProject, cancelProject, uploadAttachment, removeAttachment, downloadAttachment } from "../projects";
+import MatchingBooking from "../components/MatchingBooking";
 
 export default function ProjectDetail() {
   const { id } = useParams();
@@ -36,7 +37,7 @@ export default function ProjectDetail() {
     });
   }
   return <main style={{ maxWidth: 760, margin: "24px auto" }}>
-    <Link to="/client">← My dossiers</Link>
+    <Link to={homeForRole[user?.role] || "/login"}>← My space</Link>
     {projectResource.error && <p role="alert">{projectResource.error}</p>}
     {!project && !projectResource.error && <p role="status">Loading dossier…</p>}
     {project && <>
@@ -66,6 +67,8 @@ export default function ProjectDetail() {
         action(async () => { for (const file of files) await uploadAttachment(id, file); });
       }} /></label>}
       <p>Created: {new Date(project.created_at).toLocaleString()} · Updated: {new Date(project.updated_at).toLocaleString()}</p>
+      {own && user?.role === "client" && project.status === "SUBMITTED" && <MatchingBooking projectId={id} booked={projectResource.reload} />}
+      {["SCHEDULED", "IN_PROGRESS", "DELIVERED"].includes(project.status) && <p><Link to="/appointments">View appointments and consultations</Link></p>}
     </>}
   </main>;
 }

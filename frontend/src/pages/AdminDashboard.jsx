@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import useResource from "../useResource";
 import { apiList } from "../api";
 import { verifyExpert, rejectExpert, createSkill } from "../experts";
@@ -49,7 +50,7 @@ export default function AdminDashboard() {
     <div className="table-wrap"><table style={{ borderCollapse: "collapse", width: "100%" }}>
       <thead><tr>{["Title", "Client ID", "Domain", "Status", "Created"].map((name) => <th style={cell} key={name}>{name}</th>)}</tr></thead>
       <tbody>{apiList(projects.data).map((project) => <tr key={project.id}>
-        <td style={cell}>{project.title}</td><td style={cell}>{project.owner}</td><td style={cell}>{project.domain}</td>
+        <td style={cell}><Link to={`/projects/${project.id}`}>{project.title}</Link></td><td style={cell}>{project.owner}</td><td style={cell}>{project.domain}</td>
         <td style={cell}>{project.status_label || project.status}</td><td style={cell}>{new Date(project.created_at).toLocaleString()}</td>
       </tr>)}</tbody>
     </table></div>

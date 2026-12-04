@@ -1,83 +1,48 @@
 import { useState } from "react";
-import { DAYS } from "../experts";
+import useResource from "../useResource";
+import { apiList } from "../api";
+import { createAvailability, updateAvailability, availabilityAction, deleteAvailability } from "../agenda";
+import { asIso, browserTimezone, formatTime, localInput } from "../time";
 
-export default function AvailabilityEditor({ profile, onChange }) {
-  const [day, setDay] = useState(DAYS[0]);
-  const [start, setStart] = useState("09:00");
-  const [end, setEnd] = useState("12:00");
-  const [date, setDate] = useState("");
-  const [note, setNote] = useState("");
+export default function AvailabilityEditor({ profile }) {
+  const slots = useResource(`availability/?expert_id=${profile.id}`);
+  const [form, setForm] = useState({ starts_at: "", ends_at: "", note: "" });
+  const [editId, setEditId] = useState(null);
   const [error, setError] = useState("");
-
-  function addWeekly(e) {
-    e.preventDefault();
-    if (end <= start) {
-      setError("End time must be after start time.");
-      return;
-    }
-    setError("");
-    const slot = { id: String(Date.now()), day, start, end };
-    onChange({ ...profile, weekly: [...profile.weekly, slot] });
+  const [pending, setPending] = useState(false);
+  const change = (key, value) => setForm((current) => ({ ...current, [key]: value }));
+  async function action(run) {
+    setPending(true); setError("");
+    try { await run(); slots.reload(); }
+    catch (failure) { setError(failure.message); }
+    finally { setPending(false); }
   }
-
-  function removeWeekly(id) {
-    onChange({ ...profile, weekly: profile.weekly.filter((s) => s.id !== id) });
+  async function save(event) {
+    event.preventDefault();
+    action(async () => {
+      const body = { expert_id: profile.id, starts_at: asIso(form.starts_at), ends_at: asIso(form.ends_at), note: form.note };
+      if (editId) await updateAvailability(editId, body); else await createAvailability(body);
+      setForm({ starts_at: "", ends_at: "", note: "" }); setEditId(null);
+    });
   }
-
-  function addUnavailable(e) {
-    e.preventDefault();
-    if (!date) return;
-    const item = { id: String(Date.now()), date, note };
-    onChange({ ...profile, unavailable: [...profile.unavailable, item] });
-    setDate("");
-    setNote("");
-  }
-
-  function removeUnavailable(id) {
-    onChange({ ...profile, unavailable: profile.unavailable.filter((u) => u.id !== id) });
-  }
-
-  const sortedWeekly = [...profile.weekly].sort(
-    (a, b) => DAYS.indexOf(a.day) - DAYS.indexOf(b.day) || a.start.localeCompare(b.start)
-  );
-
-  return (
-    <div>
-      <h3>Weekly availability</h3>
-      <form onSubmit={addWeekly} style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-        <select value={day} onChange={(e) => setDay(e.target.value)}>
-          {DAYS.map((d) => <option key={d} value={d}>{d}</option>)}
-        </select>
-        <input type="time" value={start} onChange={(e) => setStart(e.target.value)} required />
-        <input type="time" value={end} onChange={(e) => setEnd(e.target.value)} required />
-        <button type="submit">Add slot</button>
-      </form>
-      {error && <p style={{ color: "crimson" }}>{error}</p>}
-      {sortedWeekly.length === 0 && <p>No weekly slot yet.</p>}
-      <ul>
-        {sortedWeekly.map((s) => (
-          <li key={s.id}>
-            {s.day} {s.start} – {s.end}{" "}
-            <button onClick={() => removeWeekly(s.id)}>Remove</button>
-          </li>
-        ))}
-      </ul>
-
-      <h3>One-off unavailability</h3>
-      <form onSubmit={addUnavailable} style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-        <input type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
-        <input placeholder="Note (optional)" value={note} onChange={(e) => setNote(e.target.value)} />
-        <button type="submit">Add</button>
-      </form>
-      {profile.unavailable.length === 0 && <p>No unavailable date.</p>}
-      <ul>
-        {profile.unavailable.map((u) => (
-          <li key={u.id}>
-            {u.date} {u.note && `– ${u.note}`}{" "}
-            <button onClick={() => removeUnavailable(u.id)}>Remove</button>
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
+  return <section>
+    <h2>Availability</h2>
+    <p>Enter one-off times in your browser timezone: {browserTimezone}. Saved times below use {profile.timezone}.</p>
+    <form onSubmit={save} style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+      <label>Start<input type="datetime-local" value={form.starts_at} onChange={(e) => change("starts_at", e.target.value)} required /></label>
+      <label>End<input type="datetime-local" value={form.ends_at} onChange={(e) => change("ends_at", e.target.value)} required /></label>
+      <label>Note<input value={form.note} onChange={(e) => change("note", e.target.value)} /></label>
+      <button disabled={pending}>{editId ? "Save slot changes" : "Add one-off slot"}</button>
+      {editId && <button type="button" onClick={() => { setEditId(null); setForm({ starts_at: "", ends_at: "", note: "" }); }}>Cancel editing</button>}
+    </form>
+    {(error || slots.error) && <p role="alert">{error || slots.error}</p>}
+    {!slots.data && !slots.error && <p role="status">Loading availability…</p>}
+    {slots.data && apiList(slots.data).length === 0 && <p>No availability yet.</p>}
+    <ul>{apiList(slots.data).map((slot) => <li key={slot.id} style={{ margin: "12px 0" }}>
+      {formatTime(slot.starts_at, profile.timezone)} – {formatTime(slot.ends_at, profile.timezone)} · {slot.is_available ? "Open" : "Blocked"} {slot.note && `· ${slot.note}`}{" "}
+      <button disabled={pending} onClick={() => { setEditId(slot.id); setForm({ starts_at: localInput(slot.starts_at), ends_at: localInput(slot.ends_at), note: slot.note }); }}>Edit</button>{" "}
+      <button disabled={pending} onClick={() => action(() => availabilityAction(slot.id, slot.is_available ? "block" : "unblock"))}>{slot.is_available ? "Block" : "Unblock"}</button>{" "}
+      <button disabled={pending} onClick={() => action(() => deleteAvailability(slot.id))}>Remove slot</button>
+    </li>)}</ul>
+  </section>;
 }

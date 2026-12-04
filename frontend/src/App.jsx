@@ -7,22 +7,28 @@ import AdminDashboard from "./pages/AdminDashboard";
 import NotFound from "./pages/NotFound";
 import NewProject from "./pages/NewProject";
 import ProjectDetail from "./pages/ProjectDetail";
+import Appointments from "./pages/Appointments";
 import ProtectedRoute from "./components/ProtectedRoute";
 import { logout, homeForRole } from "./auth";
 import { SessionProvider, useSession } from "./components/SessionProvider";
+import { useState } from "react";
 
 function Nav() {
   useLocation(); //
   const navigate = useNavigate();
   const { user, error } = useSession();
+  const [logoutError, setLogoutError] = useState("");
 
   async function handleLogout() {
-    try { await logout(); } finally { navigate("/login"); }
+    try { await logout(); }
+    catch (failure) { setLogoutError(`Signed out on this device. ${failure.message}`); }
+    finally { navigate("/login"); }
   }
 
   return (
     <nav style={{ display: "flex", gap: 12, padding: 12, alignItems: "center" }}>
       {error && <span role="alert">{error}</span>}
+      {logoutError && <span role="alert">{logoutError}</span>}
       {!user && (
         <>
           <Link to="/login">Login</Link>
@@ -33,6 +39,7 @@ function Nav() {
         <>
           <span>{user.email} ({user.role})</span>
           <Link to={homeForRole[user.role]}>My space</Link>
+          <Link to="/appointments">Appointments</Link>
           <button onClick={handleLogout}>Logout</button>
         </>
       )}
@@ -51,6 +58,8 @@ export default function App() {
         <Route path="/client" element={<ProtectedRoute role="client"><ClientDashboard /></ProtectedRoute>} />
         <Route path="/client/new" element={<ProtectedRoute role="client"><NewProject /></ProtectedRoute>} />
         <Route path="/client/projects/:id" element={<ProtectedRoute role="client"><ProjectDetail /></ProtectedRoute>} />
+        <Route path="/projects/:id" element={<ProtectedRoute><ProjectDetail /></ProtectedRoute>} />
+        <Route path="/appointments" element={<ProtectedRoute><Appointments /></ProtectedRoute>} />
         <Route path="/humai" element={<ProtectedRoute role="humai"><HumaiDashboard /></ProtectedRoute>} />
         <Route path="/admin" element={<ProtectedRoute role="admin"><AdminDashboard /></ProtectedRoute>} />
         <Route path="*" element={<NotFound />} />

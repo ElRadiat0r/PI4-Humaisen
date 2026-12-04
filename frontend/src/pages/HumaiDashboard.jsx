@@ -2,6 +2,7 @@ import { useState } from "react";
 import useResource from "../useResource";
 import { apiList } from "../api";
 import { saveProfile, LEVELS } from "../experts";
+import AvailabilityEditor from "../components/AvailabilityEditor";
 
 function ProfileForm({ profile, skills, saved }) {
   const [form, setForm] = useState({ bio: profile.bio, former_profession: profile.former_profession, years_experience: profile.years_experience, level: profile.level, timezone: profile.timezone, is_active: profile.is_active, skills: profile.skills.map((item) => ({ skill: item.skill.id, level: item.level })) });
@@ -52,6 +53,7 @@ export default function HumaiDashboard() {
       {profile.data.rejection_reason && <p>Reason: {profile.data.rejection_reason}</p>}
       <h2>Profile</h2>
       {skills.data && <ProfileForm key={JSON.stringify(profile.data)} profile={profile.data} skills={apiList(skills.data)} saved={profile.reload} />}
+      <AvailabilityEditor profile={profile.data} />
     </>}
   </main>;
 }

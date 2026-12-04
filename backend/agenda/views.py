@@ -11,7 +11,7 @@ from .models import AvailabilitySlot, Appointment
 from . import services
 from .serializers import CancelSerializer, RescheduleSerializer, MatchingSerializer, AgendaQuerySerializer
 from apps.experts.models import ExpertProfile
-from django.db.models import Q
+from django.db.models import Q, Exists, OuterRef
 from .permissions import is_admin
 from .serializers import (
     AvailabilitySlotSerializer,
@@ -107,9 +107,10 @@ class MatchingAPIView(APIView):
         params = data.validated_data
         start, end = params["starts_at"], params["ends_at"]
         busy = Appointment.objects.filter(status=Appointment.Status.CONFIRMED,
-            slot__starts_at__lt=end, slot__ends_at__gt=start).values("expert_id")
+            expert_id=OuterRef("expert_id"), slot__starts_at__lt=OuterRef("ends_at"),
+            slot__ends_at__gt=OuterRef("starts_at"))
         available = AvailabilitySlot.objects.filter(is_available=True, starts_at__lte=start,
-            ends_at__gte=end).exclude(expert_id__in=busy).values("expert_id")
+            ends_at__gte=end).annotate(has_booking=Exists(busy)).filter(has_booking=False).values("expert_id")
         experts = ExpertProfile.objects.filter(is_active=True, verification_status="VERIFIED",
             pk__in=available).prefetch_related("expert_skills__skill")
         if "candidates" in params:

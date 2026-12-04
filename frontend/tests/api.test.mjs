@@ -162,6 +162,27 @@ test("project helpers use server fields, multipart upload and protected download
   assert.equal(await blob.text(), "synthetic file");
 });
 
+test("booking and consultation actions use server IDs and no invented consultation ID", async () => {
+  const agenda = await import("../src/agenda.js");
+  const calls = [];
+  globalThis.fetch = async (url, options) => { calls.push({ url, options }); return json({ id: 8 }); };
+  await agenda.bookAppointment({ project_id: 4, expert_id: 5, slot: 6 });
+  await agenda.rescheduleAppointment(8, 9);
+  await agenda.cancelAppointment(8, "Client unavailable");
+  await agenda.transitionConsultation(12, "start");
+  assert.deepEqual(JSON.parse(calls[0].options.body), { project_id: 4, expert_id: 5, slot: 6 });
+  assert.deepEqual(JSON.parse(calls[1].options.body), { slot_id: 9 });
+  assert.ok(calls[3].url.endsWith("consultations/12/start/"));
+});
+
+test("one-off datetime inputs convert to explicit ISO offsets and reject invalid dates", async () => {
+  const { asIso, localInput } = await import("../src/time.js");
+  const local = "2030-01-15T10:30";
+  assert.ok(asIso(local).endsWith("Z"));
+  assert.equal(localInput(asIso(local)), local);
+  assert.throws(() => asIso("not a date"), /invalid/);
+});
+
 test("relative source imports match real filename case for Linux builds", () => {
   const root = resolve("src");
   const walk = (path) => readdirSync(path, { withFileTypes: true }).flatMap((entry) => entry.isDirectory() ? walk(join(path, entry.name)) : [join(path, entry.name)]);
