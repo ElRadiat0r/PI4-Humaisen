@@ -10,6 +10,8 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from .models import AvailabilitySlot, Appointment
+from django.db.models import Q
+from .permissions import require_expert, require_booking, is_admin
 from .serializers import (
     AvailabilitySlotSerializer,
     AppointmentSerializer,
@@ -29,8 +31,22 @@ class AvailabilityViewSet(viewsets.ModelViewSet):
 
         return queryset
 
+    def perform_create(self, serializer):
+        require_expert(self.request.user, serializer.validated_data["expert"])
+        serializer.save()
+
+    def perform_update(self, serializer):
+        require_expert(self.request.user, serializer.instance.expert)
+        require_expert(self.request.user, serializer.validated_data.get("expert", serializer.instance.expert))
+        serializer.save()
+
+    def perform_destroy(self, instance):
+        require_expert(self.request.user, instance.expert)
+        instance.delete()
+
     @action(detail=True, methods=["post"])
     def block(self, request, pk=None):
+        require_expert(request.user, self.get_object().expert)
         with transaction.atomic():
             slot = AvailabilitySlot.objects.select_for_update().get(
                 pk=self.get_object().pk
@@ -52,6 +68,7 @@ class AvailabilityViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=["post"])
     def unblock(self, request, pk=None):
         slot = self.get_object()
+        require_expert(request.user, slot.expert)
         slot.is_available = True
         slot.save()
 
@@ -64,7 +81,9 @@ class AppointmentViewSet(viewsets.ModelViewSet):
     http_method_names = ["get", "post", "head", "options"]
 
     def get_queryset(self):
-        queryset = Appointment.objects.select_related("slot")
+        queryset = Appointment.objects.select_related("slot", "expert", "project")
+        if not is_admin(self.request.user):
+            queryset = queryset.filter(Q(project__owner=self.request.user) | Q(expert__user=self.request.user))
 
         expert_id = self.request.query_params.get("expert_id")
         project_id = self.request.query_params.get("project_id")
@@ -81,6 +100,7 @@ class AppointmentViewSet(viewsets.ModelViewSet):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
+        require_booking(request.user, serializer.validated_data["project"])
         slot = serializer.validated_data["slot"]
 
         with transaction.atomic():

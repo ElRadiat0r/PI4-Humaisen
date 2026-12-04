@@ -1,4 +1,7 @@
-
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
+from django.db import close_old_connections, connections
+from django.test import TransactionTestCase
 from datetime import timedelta
 
 from django.contrib.auth import get_user_model
@@ -8,6 +11,8 @@ from rest_framework.test import APITestCase
 from rest_framework import status
 
 from .models import AvailabilitySlot, Appointment
+from apps.experts.models import ExpertProfile
+from apps.projects.models import Project
 
 
 class AgendaAPITests(APITestCase):
@@ -15,16 +20,19 @@ class AgendaAPITests(APITestCase):
     def setUp(self):
         User = get_user_model()
         self.user = User.objects.create_user(
-            username="agenda_test",
+            email="agenda@test.test", role="admin",
             password="TestPassword123!"
         )
         self.client.force_authenticate(user=self.user)
 
+        expert_user = User.objects.create_user(email="expert@test.test", role="humai")
+        self.expert = ExpertProfile.objects.create(user=expert_user, verification_status="VERIFIED")
+        self.project = Project.objects.create(owner=self.user, title="Test", description="A sufficiently detailed project description", status="SUBMITTED", consent_data_processing=True)
         self.start = timezone.now() + timedelta(days=3)
         self.end = self.start + timedelta(hours=1)
 
         self.slot = AvailabilitySlot.objects.create(
-            expert_id=1,
+            expert=self.expert,
             starts_at=self.start,
             ends_at=self.end,
             is_available=True,
@@ -34,8 +42,8 @@ class AgendaAPITests(APITestCase):
         return self.client.post(
             "/api/appointments/",
             {
-                "project_id": 10,
-                "expert_id": 1,
+                "project_id": self.project.pk,
+                "expert_id": self.expert.pk,
                 "consultation_id": 5,
                 "slot": (slot or self.slot).id,
             },
@@ -104,7 +112,7 @@ class AgendaAPITests(APITestCase):
         appointment_id = response.data["id"]
 
         new_slot = AvailabilitySlot.objects.create(
-            expert_id=1,
+            expert=self.expert,
             starts_at=self.start + timedelta(days=1),
             ends_at=self.end + timedelta(days=1),
             is_available=True,
@@ -133,7 +141,7 @@ class AgendaAPITests(APITestCase):
                 "ends_at": self.end.isoformat(),
                 "candidates": [
                     {
-                        "expert_id": 1,
+                        "expert_id": self.expert.pk,
                         "skills": ["Python", "Django", "SQL"],
                         "is_verified": True,
                         "experience_years": 5,
@@ -151,4 +159,23 @@ class AgendaAPITests(APITestCase):
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(len(response.data["results"]), 1)
-        self.assertEqual(response.data["results"][0]["expert_id"], 1)
+        self.assertEqual(response.data["results"][0]["expert_id"], self.expert.pk)
+
+
+class AgendaPermissionTests(AgendaAPITests):
+    def test_client_cannot_manage_expert_slots(self):
+        user = get_user_model().objects.create_user(email="other@test.test", role="client")
+        self.client.force_authenticate(user)
+        response = self.client.post(f"/api/availability/{self.slot.pk}/block/")
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(self.create_appointment().status_code, 403)
+
+    def test_unrelated_user_cannot_read_appointment(self):
+        created = self.create_appointment()
+        user = get_user_model().objects.create_user(email="stranger@test.test", role="client")
+        self.client.force_authenticate(user)
+        self.assertEqual(self.client.get(f"/api/appointments/{created.data['id']}/").status_code, 404)
+
+    def test_invalid_project_id_is_rejected(self):
+        response = self.client.post("/api/appointments/", {"project_id": 999999, "expert_id": self.expert.pk, "consultation_id": 5, "slot": self.slot.pk}, format="json")
+        self.assertEqual(response.status_code, 400)

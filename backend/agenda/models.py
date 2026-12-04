@@ -4,7 +4,7 @@ from django.db.models import Q
 
 
 class AvailabilitySlot(models.Model):
-    expert_id = models.PositiveIntegerField(db_index=True)
+    expert = models.ForeignKey("experts.ExpertProfile", on_delete=models.PROTECT, related_name="%(class)s_records")
     starts_at = models.DateTimeField()
     ends_at = models.DateTimeField()
     is_available = models.BooleanField(default=True)
@@ -20,7 +20,7 @@ class AvailabilitySlot(models.Model):
                 name="slot_end_after_start",
             ),
             models.UniqueConstraint(
-                fields=["expert_id", "starts_at", "ends_at"],
+                fields=["expert", "starts_at", "ends_at"],
                 name="unique_expert_time_slot",
             ),
         ]
@@ -36,8 +36,8 @@ class Appointment(models.Model):
         CANCELLED = "cancelled", "Cancelled"
         COMPLETED = "completed", "Completed"
 
-    project_id = models.PositiveIntegerField(db_index=True)
-    expert_id = models.PositiveIntegerField(db_index=True)
+    project = models.ForeignKey("projects.Project", on_delete=models.PROTECT, related_name="appointments")
+    expert = models.ForeignKey("experts.ExpertProfile", on_delete=models.PROTECT, related_name="%(class)s_records")
     consultation_id = models.PositiveIntegerField()
 
     slot = models.ForeignKey(
