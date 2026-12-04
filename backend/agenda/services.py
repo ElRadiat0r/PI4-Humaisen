@@ -98,6 +98,14 @@ def change_slot(user, data=None, original=None, delete=False):
             raise Conflict("A slot with appointment history must be retained.")
         slot.delete()
         return
+    if "is_available" in data:
+        if slot and data["is_available"] and slot.rule_id:
+            from zoneinfo import ZoneInfo
+            rule = slot.rule
+            day = slot.starts_at.astimezone(ZoneInfo(rule.timezone)).date()
+            if not rule.is_active or rule.exceptions.filter(date=day).exists():
+                raise Conflict("Reactivate the availability rule or remove its date exception first.")
+        data["manual_blocked"] = not data["is_available"]
     if slot and slot.appointments.filter(status=Appointment.Status.CONFIRMED).exists():
         if any(key in data and data[key] != getattr(slot, key) for key in ("starts_at", "ends_at", "is_available")):
             raise Conflict("A booked slot cannot be moved or blocked. Reschedule/cancel its appointment first.")

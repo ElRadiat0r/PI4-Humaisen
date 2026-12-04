@@ -9,7 +9,10 @@ from .views import (
     MatchingAPIView,
 )
 
+from .recurrence import AvailabilityRuleViewSet
+
 router = DefaultRouter()
+router.register("availability-rules", AvailabilityRuleViewSet, basename="availability-rule")
 router.register("availability", AvailabilityViewSet, basename="availability")
 router.register("appointments", AppointmentViewSet, basename="appointments")
 

@@ -19,12 +19,13 @@ class AwareDateTimeField(serializers.DateTimeField):
 
 
 class AvailabilitySlotSerializer(serializers.ModelSerializer):
+    rule_id = serializers.IntegerField(read_only=True, allow_null=True)
     starts_at = AwareDateTimeField()
     ends_at = AwareDateTimeField()
     expert_id = serializers.PrimaryKeyRelatedField(source="expert", queryset=ExpertProfile.objects.all())
     class Meta:
         model = AvailabilitySlot
-        fields = ["id", "expert_id", "starts_at", "ends_at", "is_available", "note", "created_at", "updated_at"]
+        fields = ["id", "expert_id", "starts_at", "ends_at", "is_available", "rule_id", "note", "created_at", "updated_at"]
         read_only_fields = ["created_at", "updated_at"]
 
     def validate(self, data):

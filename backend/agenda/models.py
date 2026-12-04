@@ -4,6 +4,8 @@ from django.db.models import Q
 
 
 class AvailabilitySlot(models.Model):
+    rule = models.ForeignKey("AvailabilityRule", null=True, blank=True, on_delete=models.SET_NULL, related_name="slots")
+    manual_blocked = models.BooleanField(default=False)
     expert = models.ForeignKey("experts.ExpertProfile", on_delete=models.PROTECT, related_name="%(class)s_records")
     starts_at = models.DateTimeField()
     ends_at = models.DateTimeField()
@@ -83,3 +85,29 @@ class Consultation(models.Model):
     started_at = models.DateTimeField(null=True, blank=True)
     completed_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
+
+
+class AvailabilityRule(models.Model):
+    expert = models.ForeignKey("experts.ExpertProfile", on_delete=models.PROTECT, related_name="availability_rules")
+    weekdays = models.JSONField()
+    start_time = models.TimeField()
+    end_time = models.TimeField()
+    date_from = models.DateField()
+    date_to = models.DateField()
+    timezone = models.CharField(max_length=64)
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=models.Q(date_to__gte=models.F("date_from")), name="rule_date_order"),
+            models.CheckConstraint(condition=models.Q(end_time__gt=models.F("start_time")), name="rule_clock_order"),
+        ]
+
+
+class AvailabilityException(models.Model):
+    rule = models.ForeignKey(AvailabilityRule, on_delete=models.CASCADE, related_name="exceptions")
+    date = models.DateField()
+    reason = models.CharField(max_length=500, blank=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["rule", "date"], name="unique_rule_exception_date")]
