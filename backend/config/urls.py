@@ -9,5 +9,7 @@ urlpatterns = [
 
     # Agenda
     path("api/", include("agenda.urls")),
+    path("api/", include("apps.experts.urls")),
+    path("api/", include("apps.projects.urls")),
 ]
 
