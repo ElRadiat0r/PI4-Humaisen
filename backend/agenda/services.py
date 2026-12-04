@@ -81,6 +81,8 @@ def change_appointment(user, original, action, *, slot_id=None, reason=""):
         ensure_slot(slot, expert, exclude=appointment.pk)
         appointment.slot = slot
         appointment.save(update_fields=["slot", "updated_at"])
+    from .notifications import invalidate_reminders
+    invalidate_reminders(appointment)
     return appointment
 
 

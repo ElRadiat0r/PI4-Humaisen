@@ -40,6 +40,8 @@ def transition_consultation(user, original, action):
         appointment.status = Appointment.Status.COMPLETED
         appointment.save(update_fields=["status", "updated_at"])
     consultation.save(update_fields=["status", "started_at", "completed_at"])
+    from .notifications import invalidate_reminders
+    invalidate_reminders(appointment)
     return consultation
 
 

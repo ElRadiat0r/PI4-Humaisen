@@ -32,6 +32,8 @@ class AvailabilitySlot(models.Model):
 
 
 class Appointment(models.Model):
+    reminder_revision = models.PositiveIntegerField(default=0)
+
 
     class Status(models.TextChoices):
         CONFIRMED = "confirmed", "Confirmed"
@@ -111,3 +113,18 @@ class AvailabilityException(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["rule", "date"], name="unique_rule_exception_date")]
+
+
+class Notification(models.Model):
+    appointment = models.ForeignKey(Appointment, on_delete=models.PROTECT, related_name="notifications")
+    recipient = models.ForeignKey("accounts.User", on_delete=models.CASCADE, related_name="notifications")
+    lead_minutes = models.PositiveIntegerField(choices=[(1440, "24 hours"), (60, "1 hour")])
+    revision = models.PositiveIntegerField(default=0)
+    starts_at = models.DateTimeField()
+    message = models.TextField()
+    read_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    is_valid = models.BooleanField(default=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["appointment", "recipient", "lead_minutes", "revision"], name="unique_recipient_appointment_reminder")]
