@@ -8,20 +8,21 @@ import NotFound from "./pages/NotFound";
 import NewProject from "./pages/NewProject";
 import ProjectDetail from "./pages/ProjectDetail";
 import ProtectedRoute from "./components/ProtectedRoute";
-import { getCurrentUser, logout, homeForRole } from "./auth";
+import { logout, homeForRole } from "./auth";
+import { SessionProvider, useSession } from "./components/SessionProvider";
 
 function Nav() {
   useLocation(); //
   const navigate = useNavigate();
-  const user = getCurrentUser();
+  const { user, error } = useSession();
 
-  function handleLogout() {
-    logout();
-    navigate("/login");
+  async function handleLogout() {
+    try { await logout(); } finally { navigate("/login"); }
   }
 
   return (
     <nav style={{ display: "flex", gap: 12, padding: 12, alignItems: "center" }}>
+      {error && <span role="alert">{error}</span>}
       {!user && (
         <>
           <Link to="/login">Login</Link>
@@ -41,7 +42,7 @@ function Nav() {
 
 export default function App() {
   return (
-    <BrowserRouter>
+    <SessionProvider><BrowserRouter>
       <Nav />
       <Routes>
         <Route path="/" element={<Login />} />
@@ -54,6 +55,6 @@ export default function App() {
         <Route path="/admin" element={<ProtectedRoute role="admin"><AdminDashboard /></ProtectedRoute>} />
         <Route path="*" element={<NotFound />} />
       </Routes>
-    </BrowserRouter>
+    </BrowserRouter></SessionProvider>
   );
 }

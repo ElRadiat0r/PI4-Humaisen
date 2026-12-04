@@ -7,15 +7,17 @@ export default function Login() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
+  const [pending, setPending] = useState(false);
 
-  function handleSubmit(e) {
+  async function handleSubmit(e) {
     e.preventDefault();
-    const result = login(email, password);
-    if (!result.ok) {
-      setError(result.error);
-      return;
-    }
-    navigate(homeForRole[result.user.role]);
+    setPending(true);
+    setError("");
+    try {
+      const user = await login(email, password);
+      navigate(homeForRole[user.role]);
+    } catch (failure) { setError(failure.message); }
+    finally { setPending(false); }
   }
 
   return (
@@ -27,7 +29,7 @@ export default function Login() {
         <input type="password" placeholder="Password" value={password}
           onChange={(e) => setPassword(e.target.value)} required />
         {error && <p style={{ color: "crimson" }}>{error}</p>}
-        <button type="submit">Log in</button>
+        <button type="submit" disabled={pending}>{pending ? "Logging in…" : "Log in"}</button>
       </form>
       <p>No account yet? <Link to="/register">Register</Link></p>
     </div>

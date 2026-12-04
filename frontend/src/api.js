@@ -1,4 +1,4 @@
-const API_ROOT = import.meta.env.VITE_API_URL || "http://127.0.0.1:8000/api";
+const API_ROOT = (import.meta.env?.VITE_API_URL || "http://127.0.0.1:8000/api").replace(/\/$/, "");
 const ACCESS_KEY = "humaisenAccess";
 const REFRESH_KEY = "humaisenRefresh";
 
@@ -10,7 +10,21 @@ export const saveTokens = ({ access, refresh }) => {
 export const clearTokens = () => {
   localStorage.removeItem(ACCESS_KEY);
   localStorage.removeItem(REFRESH_KEY);
+  localStorage.removeItem("currentUser");
+  announceSession();
 };
+
+export const announceSession = () => {
+  if (typeof window !== "undefined") window.dispatchEvent(new Event("humaisen-session"));
+};
+
+export class ApiError extends Error {
+  constructor(message, status) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+  }
+}
 
 function errorMessage(data, fallback) {
   if (typeof data === "string") return data;
@@ -25,31 +39,58 @@ function errorMessage(data, fallback) {
 async function send(path, options, accessToken) {
   const headers = new Headers(options.headers || {});
   const isForm = options.body instanceof FormData;
-  if (options.body && !isForm && typeof options.body !== "string") {
+  let body = options.body;
+  if (body !== undefined && body !== null && !isForm) {
     headers.set("Content-Type", "application/json");
+    if (typeof body !== "string") body = JSON.stringify(body);
   }
   if (accessToken) headers.set("Authorization", `Bearer ${accessToken}`);
-  const response = await fetch(`${API_ROOT}/${path.replace(/^\//, "")}`, { ...options, headers });
+  const { responseType, ...fetchOptions } = options;
+  const response = await fetch(`${API_ROOT}/${path.replace(/^\//, "")}`, { ...fetchOptions, body, headers });
+  if (response.ok && responseType === "blob") return { response, data: await response.blob() };
   const raw = await response.text();
   const data = raw ? (() => { try { return JSON.parse(raw); } catch { return raw; } })() : null;
   return { response, data };
 }
 
+let refreshInFlight = null;
+
+async function refreshAccess() {
+  if (!refreshInFlight) {
+    const refresh = localStorage.getItem(REFRESH_KEY);
+    refreshInFlight = (async () => {
+      try {
+        const result = await send("auth/token/refresh/", { method: "POST", body: { refresh } });
+        // A logout or another login while this request was running wins.
+        if (localStorage.getItem(REFRESH_KEY) !== refresh) return false;
+        if (!result.response.ok || !result.data?.access) {
+          clearTokens();
+          return false;
+        }
+        saveTokens({ access: result.data.access, refresh: result.data.refresh || refresh });
+        return true;
+      } catch (error) {
+        clearTokens();
+        throw error;
+      } finally {
+        refreshInFlight = null;
+      }
+    })();
+  }
+  return refreshInFlight;
+}
+
 export async function api(path, options = {}, retry = true) {
   const { response, data } = await send(path, options, getAccessToken());
   if (response.status === 401 && retry && localStorage.getItem(REFRESH_KEY)) {
-    const refreshed = await send("auth/token/refresh/", {
-      method: "POST",
-      body: JSON.stringify({ refresh: localStorage.getItem(REFRESH_KEY) }),
-    });
-    if (refreshed.response.ok && refreshed.data?.access) {
-      localStorage.setItem(ACCESS_KEY, refreshed.data.access);
-      if (refreshed.data.refresh) localStorage.setItem(REFRESH_KEY, refreshed.data.refresh);
+    if (await refreshAccess()) {
       return api(path, options, false);
     }
-    clearTokens();
   }
-  if (!response.ok) throw new Error(errorMessage(data, `Request failed (${response.status})`));
+  if (!response.ok) {
+    if (response.status === 401 && getAccessToken()) clearTokens();
+    throw new ApiError(errorMessage(data, `Request failed (${response.status})`), response.status);
+  }
   return data;
 }
 
