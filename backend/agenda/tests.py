@@ -11,7 +11,7 @@ from rest_framework.test import APITestCase
 from rest_framework import status
 
 from .models import AvailabilitySlot, Appointment
-from apps.experts.models import ExpertProfile
+from apps.experts.models import ExpertProfile, ExpertSkill, Skill
 from apps.projects.models import Project
 
 
@@ -27,6 +27,9 @@ class AgendaAPITests(APITestCase):
 
         expert_user = User.objects.create_user(email="expert@test.test", role="humai")
         self.expert = ExpertProfile.objects.create(user=expert_user, verification_status="VERIFIED")
+        for name in ("Python", "Django", "SQL"):
+            skill, _ = Skill.objects.get_or_create(name=name)
+            ExpertSkill.objects.create(expert=self.expert, skill=skill)
         self.project = Project.objects.create(owner=self.user, title="Test", description="A sufficiently detailed project description", status="SUBMITTED", consent_data_processing=True)
         self.start = timezone.now() + timedelta(days=3)
         self.end = self.start + timedelta(hours=1)
@@ -218,6 +221,35 @@ class SlotMutationTests(AgendaAPITests):
     def test_past_slot_is_rejected(self):
         response = self.client.post("/api/availability/", {"expert_id": self.expert.pk, "starts_at": (timezone.now() - timedelta(days=2)).isoformat(), "ends_at": (timezone.now() - timedelta(days=1)).isoformat()}, format="json")
         self.assertEqual(response.status_code, 400)
+
+
+class MatchingValidationTests(AgendaAPITests):
+    def matching(self, **overrides):
+        body = {"required_skills": ["Python"], "starts_at": self.start.isoformat(), "ends_at": self.end.isoformat()}
+        body.update(overrides)
+        return self.client.post("/api/matching/", body, format="json")
+
+    def test_booked_expert_is_not_recommended(self):
+        self.create_appointment()
+        self.assertEqual(self.matching().data["results"], [])
+
+    def test_untrusted_candidate_metadata_is_ignored(self):
+        result = self.matching(candidates=[{"expert_id": self.expert.pk, "skills": ["Invented"], "experience_years": 9999, "is_verified": False}])
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(result.data["results"][0]["score"], 90)
+        self.expert.verification_status = "PENDING"
+        self.expert.save()
+        self.assertEqual(self.matching(candidates=[{"expert_id": self.expert.pk, "is_verified": True}]).data["results"], [])
+
+    def test_invalid_matching_inputs_return_400(self):
+        for kwargs in ({"starts_at": self.start.replace(tzinfo=None).isoformat()}, {"required_skills": [{}]}, {"ends_at": "invalid"}, {"ends_at": self.start.isoformat()}, {"candidates": [{"expert_id": "bad"}]}):
+            with self.subTest(kwargs=kwargs):
+                self.assertEqual(self.matching(**kwargs).status_code, 400)
+
+    def test_naive_slot_date_and_invalid_query_are_rejected(self):
+        self.assertEqual(self.client.patch(f"/api/availability/{self.slot.pk}/", {"starts_at": self.start.replace(tzinfo=None).isoformat()}, format="json").status_code, 400)
+        self.assertEqual(self.client.get("/api/availability/?expert_id=abc").status_code, 400)
+        self.assertEqual(self.client.get("/api/appointments/?project_id=abc").status_code, 400)
 
     def test_slot_expert_cannot_be_reassigned(self):
         other_user = get_user_model().objects.create_user(email="secondexpert@test.test", role="humai")

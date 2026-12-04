@@ -3,9 +3,24 @@ from rest_framework import serializers
 from .models import AvailabilitySlot, Appointment
 from apps.experts.models import ExpertProfile
 from apps.projects.models import Project
+from django.utils.dateparse import parse_datetime
+from django.utils import timezone
+
+
+class AwareDateTimeField(serializers.DateTimeField):
+    def to_internal_value(self, value):
+        try:
+            parsed = parse_datetime(value) if isinstance(value, str) else value
+            if parsed is None or timezone.is_naive(parsed):
+                raise ValueError
+        except (ValueError, TypeError, AttributeError):
+            raise serializers.ValidationError("Use an ISO 8601 date with an explicit timezone offset.")
+        return super().to_internal_value(value)
 
 
 class AvailabilitySlotSerializer(serializers.ModelSerializer):
+    starts_at = AwareDateTimeField()
+    ends_at = AwareDateTimeField()
     expert_id = serializers.PrimaryKeyRelatedField(source="expert", queryset=ExpertProfile.objects.all())
     class Meta:
         model = AvailabilitySlot
@@ -69,3 +84,30 @@ class CancelSerializer(serializers.Serializer):
 
 class RescheduleSerializer(serializers.Serializer):
     slot_id = serializers.IntegerField(min_value=1)
+
+
+class CandidateSerializer(serializers.Serializer):
+    # Legacy metadata is deliberately ignored. Only this ID restricts the search.
+    expert_id = serializers.IntegerField(min_value=1)
+
+
+class MatchingSerializer(serializers.Serializer):
+    required_skills = serializers.ListField(child=serializers.CharField(max_length=100, allow_blank=False), allow_empty=False, max_length=100)
+    starts_at = AwareDateTimeField()
+    ends_at = AwareDateTimeField()
+    candidates = CandidateSerializer(many=True, required=False, max_length=500)
+
+    def validate_required_skills(self, value):
+        return sorted({skill.strip().casefold() for skill in value})
+
+    def validate(self, data):
+        if data["ends_at"] <= data["starts_at"]:
+            raise serializers.ValidationError({"ends_at": "The end time must be after the start time."})
+        if data["starts_at"] <= timezone.now():
+            raise serializers.ValidationError({"starts_at": "The requested time must be in the future."})
+        return data
+
+
+class AgendaQuerySerializer(serializers.Serializer):
+    expert_id = serializers.IntegerField(required=False, min_value=1)
+    project_id = serializers.IntegerField(required=False, min_value=1)
