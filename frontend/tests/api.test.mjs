@@ -198,6 +198,19 @@ test("weekly rule and exception helpers preserve local dates and the explicit ti
   assert.ok(calls[3].url.endsWith("availability-rules/8/generate/"));
 });
 
+test("notifications load from the authenticated endpoint and marking read is server-side", async () => {
+  const notifications = await import("../src/notifications.js");
+  const calls = [];
+  saveTokens({ access: "recipient", refresh: "recipient-r" });
+  globalThis.fetch = async (url, options) => { calls.push({ url, options }); return json({ id: 8, read_at: "2030-01-01T10:00:00Z" }); };
+  await notifications.loadNotifications();
+  await notifications.readNotification(8);
+  assert.ok(calls[0].url.endsWith("notifications/"));
+  assert.equal(calls[0].options.headers.get("Authorization"), "Bearer recipient");
+  assert.ok(calls[1].url.endsWith("notifications/8/read/"));
+  assert.equal(calls[1].options.method, "POST");
+});
+
 test("relative source imports match real filename case for Linux builds", () => {
   const root = resolve("src");
   const walk = (path) => readdirSync(path, { withFileTypes: true }).flatMap((entry) => entry.isDirectory() ? walk(join(path, entry.name)) : [join(path, entry.name)]);

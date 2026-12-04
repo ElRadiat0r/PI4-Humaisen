@@ -12,6 +12,7 @@ import ProtectedRoute from "./components/ProtectedRoute";
 import { logout, homeForRole } from "./auth";
 import { SessionProvider, useSession } from "./components/SessionProvider";
 import { useState } from "react";
+import NotificationPanel from "./components/NotificationPanel";
 
 function Nav() {
   useLocation(); //
@@ -40,6 +41,7 @@ function Nav() {
           <span>{user.email} ({user.role})</span>
           <Link to={homeForRole[user.role]}>My space</Link>
           <Link to="/appointments">Appointments</Link>
+          <NotificationPanel key={user.id} />
           <button onClick={handleLogout}>Logout</button>
         </>
       )}
