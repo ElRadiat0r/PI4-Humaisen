@@ -3,6 +3,7 @@ import useResource from "../useResource";
 import { apiList } from "../api";
 import { createAvailability, updateAvailability, availabilityAction, deleteAvailability } from "../agenda";
 import { asIso, browserTimezone, formatTime, localInput } from "../time";
+import RecurrenceEditor from "./RecurrenceEditor";
 
 export default function AvailabilityEditor({ profile }) {
   const slots = useResource(`availability/?expert_id=${profile.id}`);
@@ -40,9 +41,12 @@ export default function AvailabilityEditor({ profile }) {
     {slots.data && apiList(slots.data).length === 0 && <p>No availability yet.</p>}
     <ul>{apiList(slots.data).map((slot) => <li key={slot.id} style={{ margin: "12px 0" }}>
       {formatTime(slot.starts_at, profile.timezone)} – {formatTime(slot.ends_at, profile.timezone)} · {slot.is_available ? "Open" : "Blocked"} {slot.note && `· ${slot.note}`}{" "}
+      {slot.rule_id ? <span>Recurring rule #{slot.rule_id}</span> : <>
       <button disabled={pending} onClick={() => { setEditId(slot.id); setForm({ starts_at: localInput(slot.starts_at), ends_at: localInput(slot.ends_at), note: slot.note }); }}>Edit</button>{" "}
       <button disabled={pending} onClick={() => action(() => availabilityAction(slot.id, slot.is_available ? "block" : "unblock"))}>{slot.is_available ? "Block" : "Unblock"}</button>{" "}
       <button disabled={pending} onClick={() => action(() => deleteAvailability(slot.id))}>Remove slot</button>
+      </>}
     </li>)}</ul>
+    <RecurrenceEditor key={`${profile.id}-${profile.timezone}`} profile={profile} changed={slots.reload} />
   </section>;
 }

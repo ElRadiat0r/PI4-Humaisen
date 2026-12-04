@@ -183,6 +183,21 @@ test("one-off datetime inputs convert to explicit ISO offsets and reject invalid
   assert.throws(() => asIso("not a date"), /invalid/);
 });
 
+test("weekly rule and exception helpers preserve local dates and the explicit timezone", async () => {
+  const recurrence = await import("../src/recurrence.js");
+  const calls = [];
+  globalThis.fetch = async (url, options) => { calls.push({ url, options }); return json({ id: 8 }); };
+  await recurrence.saveRule(null, { expert_id: 5, weekdays: [0, 2], start_time: "09:00", end_time: "12:00", timezone: "Europe/Paris", date_from: "2030-01-01", date_to: "2030-01-28" });
+  await recurrence.addException(8, { date: "2030-01-07", reason: "Unavailable" });
+  await recurrence.removeException(8, 12);
+  await recurrence.generateRule(8);
+  assert.equal(JSON.parse(calls[0].options.body).timezone, "Europe/Paris");
+  assert.deepEqual(JSON.parse(calls[0].options.body).weekdays, [0, 2]);
+  assert.equal(JSON.parse(calls[1].options.body).date, "2030-01-07");
+  assert.equal(calls[2].options.method, "DELETE");
+  assert.ok(calls[3].url.endsWith("availability-rules/8/generate/"));
+});
+
 test("relative source imports match real filename case for Linux builds", () => {
   const root = resolve("src");
   const walk = (path) => readdirSync(path, { withFileTypes: true }).flatMap((entry) => entry.isDirectory() ? walk(join(path, entry.name)) : [join(path, entry.name)]);
