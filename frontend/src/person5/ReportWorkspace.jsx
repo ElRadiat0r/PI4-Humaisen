@@ -11,11 +11,12 @@ function currentRole() {
 
 export default function ReportWorkspace({ projectId }) {
   const [reports, setReports] = useState([]);
-  const [content, setContent] = useState(null);
+  const [edited, setEdited] = useState(null);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const humai = currentRole() === "humai";
   const draft = reports.find((report) => report.status === "DRAFT");
+  const content = edited && edited.id === draft?.id ? edited.content : (draft?.content || null);
 
   useEffect(() => {
     let active = true;
@@ -29,15 +30,11 @@ export default function ReportWorkspace({ projectId }) {
     return () => { active = false; };
   }, [projectId]);
 
-  useEffect(() => {
-    setContent(draft?.content || null);
-  }, [draft]);
-
   async function generateDraft() {
     try {
       const report = await api("reports/", { method: "POST", body: JSON.stringify({ project: projectId }) });
       setReports((items) => [report, ...items]);
-      setContent(report.content);
+      setEdited({ id: report.id, content: report.content });
       setMessage("Draft generated. Review it before validation.");
     } catch (err) {
       setError(err.message);
@@ -45,7 +42,7 @@ export default function ReportWorkspace({ projectId }) {
   }
 
   function edit(key, value) {
-    setContent((current) => ({ ...current, [key]: value }));
+    setEdited({ id: draft.id, content: { ...content, [key]: value } });
   }
 
   async function saveDraft() {
@@ -63,7 +60,7 @@ export default function ReportWorkspace({ projectId }) {
       const saved = await api(`reports/${draft.id}/`, { method: "PATCH", body: JSON.stringify({ content }) });
       const validated = await api(`reports/${saved.id}/validate/`, { method: "POST", body: JSON.stringify({}) });
       setReports((items) => items.map((item) => item.id === validated.id ? validated : item));
-      setContent(null);
+      setEdited(null);
       setMessage("Validated restitution is now visible to the project owner.");
     } catch (err) {
       setError(err.message);

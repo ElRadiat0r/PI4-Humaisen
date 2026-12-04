@@ -34,9 +34,10 @@ class AgendaConcurrencyTests(TransactionTestCase):
             close_old_connections()
             try:
                 client = APIClient()
-                client.force_authenticate(get_user_model().objects.get(pk=user_id))
+                actor = request[3] if len(request) > 3 else user_id
+                client.force_authenticate(get_user_model().objects.get(pk=actor))
                 barrier.wait(timeout=10)
-                method, url, data = request
+                method, url, data = request[:3]
                 response = getattr(client, method)(url, data, format="json")
                 return response.status_code
             finally:
@@ -98,3 +99,55 @@ class AgendaConcurrencyTests(TransactionTestCase):
         appointment.refresh_from_db()
         self.assertIn(appointment.slot_id, [self.slots[1].pk, other_slot.pk])
         self.assertEqual(Appointment.objects.filter(status="confirmed").count(), 1)
+
+    def test_start_racing_cancel_cannot_start_cancelled_consultation(self):
+        appointment = self.booked()
+        results = self.race(("post", f"/api/consultations/{appointment.consultation.pk}/start/", {}, self.expert.user_id), ("post", f"/api/appointments/{appointment.pk}/cancel/", {}))
+        self.assertIn(results, ([200, 409], [409, 200]))
+        appointment.refresh_from_db()
+        self.projects[0].refresh_from_db()
+        if results[0] == 200:
+            self.assertEqual((appointment.status, appointment.consultation.status, self.projects[0].status), ("confirmed", "in_progress", "IN_PROGRESS"))
+        else:
+            self.assertEqual((appointment.status, appointment.consultation.status, self.projects[0].status), ("cancelled", "cancelled", "SUBMITTED"))
+
+    def test_completion_racing_reschedule_keeps_started_consultation_fixed(self):
+        appointment = self.booked()
+        client = APIClient()
+        client.force_authenticate(self.expert.user)
+        self.assertEqual(client.post(f"/api/consultations/{appointment.consultation.pk}/start/").status_code, 200)
+        results = self.race(("post", f"/api/consultations/{appointment.consultation.pk}/complete/", {}, self.expert.user_id), ("post", f"/api/appointments/{appointment.pk}/reschedule/", {"slot_id": self.slots[1].pk}))
+        self.assertEqual(results, [200, 409])
+        appointment.refresh_from_db()
+        self.assertEqual((appointment.status, appointment.slot_id), ("completed", self.slots[0].pk))
+
+    def test_simultaneous_reminder_polling_is_deduplicated(self):
+        from .models import Notification
+        from unittest.mock import patch
+        self.booked()
+        with patch("agenda.notifications.timezone.now", return_value=self.slots[0].starts_at-timedelta(minutes=30)):
+            results = self.race(("get", "/api/notifications/", {}), ("get", "/api/notifications/", {}))
+        self.assertEqual(results, [200, 200])
+        self.assertEqual(Notification.objects.filter(recipient=self.admin).count(), 2)
+
+    def test_mark_read_racing_cancel_has_no_deadlock_or_leaked_reminder(self):
+        from .models import Notification
+        from unittest.mock import patch
+        appointment = self.booked()
+        client = APIClient()
+        client.force_authenticate(self.admin)
+        with patch("agenda.notifications.timezone.now", return_value=self.slots[0].starts_at-timedelta(minutes=30)):
+            reminders = client.get("/api/notifications/").data
+            results = self.race(("post", f"/api/notifications/{reminders[0]['id']}/read/", {}), ("post", f"/api/appointments/{appointment.pk}/cancel/", {}))
+        self.assertIn(results[0], [200, 404])
+        self.assertEqual(results[1], 200)
+        self.assertFalse(Notification.objects.filter(appointment=appointment, is_valid=True).exists())
+
+    def test_simultaneous_rule_generation_creates_one_occurrence(self):
+        from .models import AvailabilityRule
+        from datetime import time
+        day = self.slots[0].starts_at.date()
+        rule = AvailabilityRule.objects.create(expert=self.expert, weekdays=[day.weekday()], start_time=time(9), end_time=time(10), date_from=day, date_to=day, timezone="UTC")
+        results = self.race(("post", f"/api/availability-rules/{rule.pk}/generate/", {}), ("post", f"/api/availability-rules/{rule.pk}/generate/", {}))
+        self.assertEqual(results, [200, 200])
+        self.assertEqual(AvailabilitySlot.objects.filter(rule=rule).count(), 1)

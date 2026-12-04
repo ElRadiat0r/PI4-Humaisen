@@ -12,6 +12,20 @@ from .models import Appointment, AvailabilitySlot, Notification
 
 
 class NotificationAPITests(APITestCase):
+    def test_rescheduling_to_same_slot_preserves_reminder_ids_and_read_state(self):
+        now = self.starts_at-timedelta(minutes=30)
+        reminders = self.reminders_at(now)
+        self.client.post(f"/api/notifications/{reminders[0]['id']}/read/")
+        before = list(Notification.objects.filter(recipient=self.owner).order_by("pk").values_list("pk", "read_at"))
+        self.appointment.refresh_from_db()
+        revision = self.appointment.reminder_revision
+        response = self.client.post(f"/api/appointments/{self.appointment.pk}/reschedule/", {"slot_id": self.slot.pk}, format="json")
+        self.assertEqual(response.status_code, 200)
+        self.reminders_at(now)
+        self.appointment.refresh_from_db()
+        self.assertEqual(self.appointment.reminder_revision, revision)
+        self.assertEqual(list(Notification.objects.filter(recipient=self.owner).order_by("pk").values_list("pk", "read_at")), before)
+
     def setUp(self):
         User = get_user_model()
         self.owner = User.objects.create_user(email="reminder.client@test.test", role="client")

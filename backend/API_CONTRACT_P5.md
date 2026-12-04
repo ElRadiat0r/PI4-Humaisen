@@ -9,8 +9,12 @@ affecte `Project.assigned_expert` et passe le dossier à `SCHEDULED`, et son
 annulation restaure `SUBMITTED`. Les mentions de ces raccords « à faire » dans
 la description historique ci-dessous sont donc résolues. Le raccord de
 `apps.reports`, ses routes, les écrans React et le démarrage effectif d'une
-consultation restent à réaliser par les responsables concernés ; ce lot agenda
-ne les présente pas comme opérationnels.
+consultation étaient alors à réaliser. Le lot suivant intègre maintenant React,
+les consultations métier OneToOne et leur démarrage/fin par l'expert : le vrai ID
+est exposé dans `consultation_id`, l'ancien entier dans `legacy_consultation_id`.
+Les raccords `apps.reports`, ses routes et son écran restent à réaliser. Pour l'état
+actuel, utiliser le [contrat partagé](API.md), qui prime sur les détails historiques
+ci-dessous concernant les contrats P1/P2/P3.
 
 Le lot Personne 5 est isolé sur sa branche. Pour respecter la propriété des
 fichiers, `config/settings.py`, `config/urls.py`, les vues P2/P3 et l'application

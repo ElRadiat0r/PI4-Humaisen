@@ -254,6 +254,15 @@ class MatchingValidationTests(AgendaFixture):
         result = self.matching(starts_at=(self.end+timedelta(hours=1)).isoformat(), ends_at=(self.end+timedelta(hours=2)).isoformat())
         self.assertEqual(result.data["results"], [])
 
+    def test_matching_lists_only_bookable_slot_ids_for_an_expert(self):
+        self.create_appointment()
+        wide = AvailabilitySlot.objects.create(expert=self.expert, starts_at=self.start, ends_at=self.end+timedelta(hours=3))
+        narrow = AvailabilitySlot.objects.create(expert=self.expert, starts_at=self.end+timedelta(hours=1), ends_at=self.end+timedelta(hours=2))
+        result = self.matching(starts_at=narrow.starts_at.isoformat(), ends_at=narrow.ends_at.isoformat())
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(result.data["results"][0]["slot_ids"], [narrow.pk])
+        self.assertNotIn(wide.pk, result.data["results"][0]["slot_ids"])
+
     def test_untrusted_candidate_metadata_is_ignored(self):
         result = self.matching(candidates=[{"expert_id": self.expert.pk, "skills": ["Invented"], "experience_years": 9999, "is_verified": False}])
         self.assertEqual(result.status_code, 200)

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import useResource from "../useResource";
 import { api, apiList } from "../api";
-import { bookAppointment, matchExperts } from "../agenda";
+import { bookAppointment, matchExperts, bookableMatchingSlots } from "../agenda";
 import { asIso, browserTimezone, formatTime } from "../time";
 
 export default function MatchingBooking({ projectId, booked }) {
@@ -49,10 +49,11 @@ export default function MatchingBooking({ projectId, booked }) {
     {results?.matches.length === 0 && <p>No expert matches these skills and times.</p>}
     {results?.matches.map((match) => {
       const expert = apiList(profiles.data).find((item) => item.id === match.expert_id);
-      const slots = results.slots.filter((slot) => slot.expert_id === match.expert_id && slot.is_available && new Date(slot.starts_at) <= new Date(results.starts_at) && new Date(slot.ends_at) >= new Date(results.ends_at));
+      const slots = bookableMatchingSlots(match, results.slots, results.starts_at, results.ends_at);
       return <article key={match.expert_id} style={{ border: "1px solid #ccc", padding: 12, margin: "12px 0" }}>
         <h3>{expert?.display_name || `Expert #${match.expert_id}`} · score {match.score}/100</h3>
         <p>{match.justification}</p>
+        {slots.length === 0 && <p>Availability changed. Search again for current slots.</p>}
         <ul>{slots.map((slot) => <li key={slot.id}>
           {formatTime(slot.starts_at)} – {formatTime(slot.ends_at)} ({browserTimezone}){" "}
           <button disabled={pending} onClick={() => book(match.expert_id, slot.id)}>Book this slot</button>

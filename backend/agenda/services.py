@@ -79,6 +79,8 @@ def change_appointment(user, original, action, *, slot_id=None, reason=""):
             from rest_framework.exceptions import NotFound
             raise NotFound("Slot not found.")
         ensure_slot(slot, expert, exclude=appointment.pk)
+        if slot.pk == appointment.slot_id:
+            return appointment
         appointment.slot = slot
         appointment.save(update_fields=["slot", "updated_at"])
     from .notifications import invalidate_reminders

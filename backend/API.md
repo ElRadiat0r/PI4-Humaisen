@@ -24,7 +24,8 @@ Les dates et statuts serveur font autorité. Erreurs 400 validation, 401 session
 - `appointments/` GET/POST `{project_id,expert_id,slot}` ; `{id}/` GET ;
   `{id}/cancel/` POST `{reason?}` ; `{id}/reschedule/` POST `{slot_id}`.
 - `matching/` POST `{required_skills:["Python"],starts_at,ends_at,candidates?:[{expert_id}]}`
-  → `{results:[{expert_id,score,justification}]}` ; profils/compétences/disponibilités de la base.
+  → `{results:[{expert_id,slot_ids,score,justification}]}` ; seuls les `slot_ids`
+  entièrement réservables sont proposés, à partir des profils et compétences de la base.
 
 ## Consultation (lots 5–7)
 
@@ -68,7 +69,8 @@ message,read_at,created_at}` ; `{id}/read/` POST → objet marqué lu.
 pour le propriétaire client et l'expert, jusqu'au début du rendez-vous uniquement.
 Unicité par destinataire/rendez-vous/seuil/révision d'horaire. Le serveur invalide
 les rappels lors d'annulation, replanification ou début/fin de consultation ;
-replanifier permet de nouveaux rappels pour le nouvel horaire.
+replanifier permet de nouveaux rappels pour le nouvel horaire. Une replanification
+vers le créneau actuel est sans effet et conserve les rappels et leur lecture.
 Lecture et marquage réservés au destinataire, même pour les administrateurs.
 L'interface charge à l'ouverture puis toutes les 60 secondes si l'onglet est visible.
 Il n'y a pas d'e-mail, de push, ni de rappel garanti quand l'application est fermée.

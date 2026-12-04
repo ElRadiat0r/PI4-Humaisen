@@ -10,8 +10,8 @@ from rest_framework.views import APIView
 from .models import AvailabilitySlot, Appointment
 from . import services
 from .serializers import CancelSerializer, RescheduleSerializer, MatchingSerializer, AgendaQuerySerializer
-from apps.experts.models import ExpertProfile
-from django.db.models import Q, Exists, OuterRef
+from apps.experts.models import ExpertProfile, ExpertSkill
+from django.db.models import Q, Exists, OuterRef, Prefetch
 from .permissions import is_admin
 from .serializers import (
     AvailabilitySlotSerializer,
@@ -110,9 +110,14 @@ class MatchingAPIView(APIView):
             expert_id=OuterRef("expert_id"), slot__starts_at__lt=OuterRef("ends_at"),
             slot__ends_at__gt=OuterRef("starts_at"))
         available = AvailabilitySlot.objects.filter(is_available=True, starts_at__lte=start,
-            ends_at__gte=end).annotate(has_booking=Exists(busy)).filter(has_booking=False).values("expert_id")
+            ends_at__gte=end).annotate(has_booking=Exists(busy)).filter(has_booking=False)
+        if "candidates" in params:
+            available = available.filter(expert_id__in={item["expert_id"] for item in params["candidates"]})
+        slot_ids = {}
+        for expert_id, slot_id in available.values_list("expert_id", "pk"):
+            slot_ids.setdefault(expert_id, []).append(slot_id)
         experts = ExpertProfile.objects.filter(is_active=True, verification_status="VERIFIED",
-            pk__in=available).prefetch_related("expert_skills__skill")
+            pk__in=slot_ids).prefetch_related(Prefetch("expert_skills", queryset=ExpertSkill.objects.select_related("skill")))
         if "candidates" in params:
             experts = experts.filter(pk__in={item["expert_id"] for item in params["candidates"]})
         required = set(params["required_skills"])
@@ -122,6 +127,7 @@ class MatchingAPIView(APIView):
             if not required.issubset(skills):
                 continue
             results.append({"expert_id": expert.pk,
+                "slot_ids": slot_ids[expert.pk],
                 "score": 70 + 20 + min(expert.years_experience, 10),
                 "justification": "All required skills match; availability confirmed; expert verified."})
         results.sort(key=lambda result: (-result["score"], result["expert_id"]))

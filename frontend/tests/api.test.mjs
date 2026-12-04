@@ -175,6 +175,16 @@ test("booking and consultation actions use server IDs and no invented consultati
   assert.ok(calls[3].url.endsWith("consultations/12/start/"));
 });
 
+test("matching offers only server-approved whole slots, excluding a busy wide slot", async () => {
+  const { bookableMatchingSlots } = await import("../src/agenda.js");
+  const slots = [
+    { id: 1, expert_id: 5, is_available: true, starts_at: "2030-01-01T09:00:00Z", ends_at: "2030-01-01T17:00:00Z" },
+    { id: 2, expert_id: 5, is_available: true, starts_at: "2030-01-01T13:00:00Z", ends_at: "2030-01-01T14:00:00Z" },
+  ];
+  assert.deepEqual(bookableMatchingSlots({ expert_id: 5, slot_ids: [2] }, slots, "2030-01-01T13:00:00Z", "2030-01-01T14:00:00Z").map((slot) => slot.id), [2]);
+  assert.deepEqual(bookableMatchingSlots({ expert_id: 5 }, slots, "2030-01-01T13:00:00Z", "2030-01-01T14:00:00Z"), []);
+});
+
 test("one-off datetime inputs convert to explicit ISO offsets and reject invalid dates", async () => {
   const { asIso, localInput } = await import("../src/time.js");
   const local = "2030-01-15T10:30";
