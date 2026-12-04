@@ -34,46 +34,22 @@ class AvailabilityViewSet(viewsets.ModelViewSet):
         return queryset
 
     def perform_create(self, serializer):
-        require_expert(self.request.user, serializer.validated_data["expert"])
-        serializer.save()
+        serializer.instance = services.change_slot(self.request.user, serializer.validated_data)
 
     def perform_update(self, serializer):
-        require_expert(self.request.user, serializer.instance.expert)
-        require_expert(self.request.user, serializer.validated_data.get("expert", serializer.instance.expert))
-        serializer.save()
+        serializer.instance = services.change_slot(self.request.user, serializer.validated_data, serializer.instance)
 
     def perform_destroy(self, instance):
-        require_expert(self.request.user, instance.expert)
-        instance.delete()
+        services.change_slot(self.request.user, original=instance, delete=True)
 
     @action(detail=True, methods=["post"])
     def block(self, request, pk=None):
-        require_expert(request.user, self.get_object().expert)
-        with transaction.atomic():
-            slot = AvailabilitySlot.objects.select_for_update().get(
-                pk=self.get_object().pk
-            )
-
-            if slot.appointments.filter(
-                status=Appointment.Status.CONFIRMED
-            ).exists():
-                return Response(
-                    {"error": "A booked slot cannot be blocked."},
-                    status=status.HTTP_409_CONFLICT,
-                )
-
-            slot.is_available = False
-            slot.save()
-
+        slot = services.change_slot(request.user, {"is_available": False}, self.get_object())
         return Response(self.get_serializer(slot).data)
 
     @action(detail=True, methods=["post"])
     def unblock(self, request, pk=None):
-        slot = self.get_object()
-        require_expert(request.user, slot.expert)
-        slot.is_available = True
-        slot.save()
-
+        slot = services.change_slot(request.user, {"is_available": True}, self.get_object())
         return Response(self.get_serializer(slot).data)
 
 

@@ -204,3 +204,23 @@ class AgendaTransactionTests(AgendaAPITests):
         url = f"/api/appointments/{created.data['id']}/"
         self.client.post(url + "cancel/")
         self.assertEqual(self.client.post(url + "reschedule/", {"slot_id": self.slot.pk}, format="json").status_code, 409)
+
+
+class SlotMutationTests(AgendaAPITests):
+    def test_booked_slot_cannot_be_moved_blocked_or_deleted(self):
+        self.create_appointment()
+        url = f"/api/availability/{self.slot.pk}/"
+        self.assertEqual(self.client.patch(url, {"is_available": False}, format="json").status_code, 409)
+        self.assertEqual(self.client.patch(url, {"starts_at": (self.start + timedelta(minutes=5)).isoformat()}, format="json").status_code, 409)
+        self.assertEqual(self.client.delete(url).status_code, 409)
+        self.assertEqual(self.client.patch(url, {"note": "An allowed note"}, format="json").status_code, 200)
+
+    def test_past_slot_is_rejected(self):
+        response = self.client.post("/api/availability/", {"expert_id": self.expert.pk, "starts_at": (timezone.now() - timedelta(days=2)).isoformat(), "ends_at": (timezone.now() - timedelta(days=1)).isoformat()}, format="json")
+        self.assertEqual(response.status_code, 400)
+
+    def test_slot_expert_cannot_be_reassigned(self):
+        other_user = get_user_model().objects.create_user(email="secondexpert@test.test", role="humai")
+        other = ExpertProfile.objects.create(user=other_user)
+        response = self.client.patch(f"/api/availability/{self.slot.pk}/", {"expert_id": other.pk}, format="json")
+        self.assertEqual(response.status_code, 400)

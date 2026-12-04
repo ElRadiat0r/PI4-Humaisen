@@ -1,13 +1,14 @@
 """Agenda transactions: lock project, expert, appointment, then slot in that order."""
 from django.db import transaction
 from django.utils import timezone
+from django.shortcuts import get_object_or_404
 from rest_framework.exceptions import APIException, ValidationError, PermissionDenied
 from apps.experts.models import ExpertProfile
 from apps.projects.models import Project
 from apps.projects.choices import ProjectStatus as S
 from apps.projects.services import change_status
 from .models import Appointment, AvailabilitySlot
-from .permissions import require_booking, is_admin, own_expert
+from .permissions import require_booking, require_expert, is_admin, own_expert
 
 
 class Conflict(APIException):
@@ -16,8 +17,8 @@ class Conflict(APIException):
 
 
 def locked_context(project_id, expert_id):
-    project = Project.objects.select_for_update().get(pk=project_id)
-    expert = ExpertProfile.objects.select_for_update().get(pk=expert_id)
+    project = get_object_or_404(Project.objects.select_for_update(), pk=project_id)
+    expert = get_object_or_404(ExpertProfile.objects.select_for_update(), pk=expert_id)
     return project, expert
 
 
@@ -42,7 +43,7 @@ def book(user, data):
     require_booking(user, project)
     if project.status != S.SUBMITTED or project.appointments.filter(status=Appointment.Status.CONFIRMED).exists():
         raise Conflict("A project can only be booked once, from its submitted state.")
-    slot = AvailabilitySlot.objects.select_for_update().get(pk=data["slot"].pk)
+    slot = get_object_or_404(AvailabilitySlot.objects.select_for_update(), pk=data["slot"].pk)
     ensure_slot(slot, expert)
     appointment = Appointment.objects.create(project=project, expert=expert, slot=slot,
         consultation_id=data["consultation_id"])
@@ -56,7 +57,7 @@ def book(user, data):
 @transaction.atomic
 def change_appointment(user, original, action, *, slot_id=None, reason=""):
     project, expert = locked_context(original.project_id, original.expert_id)
-    appointment = Appointment.objects.select_for_update().get(pk=original.pk)
+    appointment = get_object_or_404(Appointment.objects.select_for_update(), pk=original.pk)
     if not (is_admin(user) or project.owner_id == user.pk or own_expert(user, expert)):
         raise PermissionDenied("This appointment is not yours.")
     if appointment.status != Appointment.Status.CONFIRMED or project.status != S.SCHEDULED:
@@ -78,3 +79,39 @@ def change_appointment(user, original, action, *, slot_id=None, reason=""):
         appointment.slot = slot
         appointment.save(update_fields=["slot", "updated_at"])
     return appointment
+
+
+@transaction.atomic
+def change_slot(user, data=None, original=None, delete=False):
+    data = data or {}
+    expert_id = original.expert_id if original else data["expert"].pk
+    expert = get_object_or_404(ExpertProfile.objects.select_for_update(), pk=expert_id)
+    require_expert(user, expert)
+    slot = get_object_or_404(AvailabilitySlot.objects.select_for_update(), pk=original.pk) if original else None
+    if slot and "expert" in data and data["expert"].pk != slot.expert_id:
+        raise ValidationError({"expert_id": "The expert of a slot is immutable; create another slot."})
+    if delete:
+        if slot.appointments.exists():
+            raise Conflict("A slot with appointment history must be retained.")
+        slot.delete()
+        return
+    if slot and slot.appointments.filter(status=Appointment.Status.CONFIRMED).exists():
+        if any(key in data and data[key] != getattr(slot, key) for key in ("starts_at", "ends_at", "is_available")):
+            raise Conflict("A booked slot cannot be moved or blocked. Reschedule/cancel its appointment first.")
+    start = data.get("starts_at", getattr(slot, "starts_at", None))
+    end = data.get("ends_at", getattr(slot, "ends_at", None))
+    if not start or not end or end <= start:
+        raise ValidationError({"ends_at": "The end time must be after the start time."})
+    if start <= timezone.now():
+        raise ValidationError({"starts_at": "Availability must be in the future."})
+    duplicate = AvailabilitySlot.objects.filter(expert=expert, starts_at=start, ends_at=end)
+    if slot:
+        duplicate = duplicate.exclude(pk=slot.pk)
+    if duplicate.exists():
+        raise Conflict("This availability already exists.")
+    if slot is None:
+        return AvailabilitySlot.objects.create(**data)
+    for key, value in data.items():
+        setattr(slot, key, value)
+    slot.save()
+    return slot
