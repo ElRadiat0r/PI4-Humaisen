@@ -7,7 +7,7 @@ from apps.experts.models import ExpertProfile
 from apps.projects.models import Project
 from apps.projects.choices import ProjectStatus as S
 from apps.projects.services import change_status
-from .models import Appointment, AvailabilitySlot
+from .models import Appointment, AvailabilitySlot, Consultation
 from .permissions import require_booking, require_expert, is_admin, own_expert
 
 
@@ -45,8 +45,8 @@ def book(user, data):
         raise Conflict("A project can only be booked once, from its submitted state.")
     slot = get_object_or_404(AvailabilitySlot.objects.select_for_update(), pk=data["slot"].pk)
     ensure_slot(slot, expert)
-    appointment = Appointment.objects.create(project=project, expert=expert, slot=slot,
-        consultation_id=data["consultation_id"])
+    appointment = Appointment.objects.create(project=project, expert=expert, slot=slot)
+    Consultation.objects.create(appointment=appointment)
     project.assigned_expert = expert
     project.save(update_fields=["assigned_expert", "updated_at"])
     change_status(project, S.MATCHED)
@@ -63,6 +63,9 @@ def change_appointment(user, original, action, *, slot_id=None, reason=""):
     if appointment.status != Appointment.Status.CONFIRMED or project.status != S.SCHEDULED:
         raise Conflict("Only a confirmed, scheduled appointment can be changed.")
     if action == "cancel":
+        consultation = Consultation.objects.select_for_update().get(appointment=appointment)
+        consultation.status = Consultation.Status.CANCELLED
+        consultation.save(update_fields=["status"])
         appointment.status = Appointment.Status.CANCELLED
         appointment.cancellation_reason = reason
         appointment.save(update_fields=["status", "cancellation_reason", "updated_at"])

@@ -25,12 +25,22 @@ class AgendaLegacyMigrationTests(TransactionTestCase):
             start = timezone.now() + timedelta(days=2)
             slot = Slot.objects.create(expert_id=expert.pk, starts_at=start, ends_at=start+timedelta(hours=1))
             appt = Appt.objects.create(expert_id=expert.pk, project_id=project.pk, slot=slot, consultation_id=7)
+            cancelled = Appt.objects.create(expert_id=expert.pk, project_id=project.pk, slot=slot, consultation_id=8, status="cancelled")
+            completed = Appt.objects.create(expert_id=expert.pk, project_id=project.pk, slot=slot, consultation_id=9, status="completed")
             executor = MigrationExecutor(connection)
             executor.migrate(latest)
             new_apps = executor.loader.project_state(latest).apps
             migrated = new_apps.get_model("agenda", "Appointment").objects.get(pk=appt.pk)
             self.assertEqual((migrated.expert_id, migrated.project_id, migrated.slot_id), (expert.pk, project.pk, slot.pk))
-            self.assertEqual(migrated.consultation_id, 7)
+            self.assertEqual(migrated.legacy_consultation_id, 7)
+            self.assertEqual(migrated.consultation.status, "planned")
+            self.assertIsNone(migrated.consultation.started_at)
+            for record, expected in ((cancelled, "cancelled"), (completed, "completed")):
+                historical = new_apps.get_model("agenda", "Appointment").objects.get(pk=record.pk)
+                self.assertEqual(historical.legacy_consultation_id, record.consultation_id)
+                self.assertEqual(historical.consultation.status, expected)
+                self.assertIsNone(historical.consultation.started_at)
+                self.assertIsNone(historical.consultation.completed_at)
             self.assertEqual(new_apps.get_model("experts", "ExpertProfile").objects.count(), 1)
         finally:
             MigrationExecutor(connection).migrate(latest)

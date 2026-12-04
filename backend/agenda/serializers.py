@@ -1,6 +1,6 @@
 
 from rest_framework import serializers
-from .models import AvailabilitySlot, Appointment
+from .models import AvailabilitySlot, Appointment, Consultation
 from apps.experts.models import ExpertProfile
 from apps.projects.models import Project
 from django.utils.dateparse import parse_datetime
@@ -47,13 +47,15 @@ class AvailabilitySlotSerializer(serializers.ModelSerializer):
 
 
 class AppointmentSerializer(serializers.ModelSerializer):
+    consultation_id = serializers.IntegerField(source="consultation.pk", read_only=True)
     expert_id = serializers.PrimaryKeyRelatedField(source="expert", queryset=ExpertProfile.objects.all())
     project_id = serializers.PrimaryKeyRelatedField(source="project", queryset=Project.objects.all())
     class Meta:
         model = Appointment
-        fields = ["id", "expert_id", "project_id", "consultation_id", "slot", "status", "cancellation_reason", "created_at", "updated_at"]
+        fields = ["id", "expert_id", "project_id", "consultation_id", "legacy_consultation_id", "slot", "status", "cancellation_reason", "created_at", "updated_at"]
         validators = []
         read_only_fields = [
+            "legacy_consultation_id",
             "status",
             "cancellation_reason",
             "created_at",
@@ -106,3 +108,13 @@ class MatchingSerializer(serializers.Serializer):
 class AgendaQuerySerializer(serializers.Serializer):
     expert_id = serializers.IntegerField(required=False, min_value=1)
     project_id = serializers.IntegerField(required=False, min_value=1)
+
+
+class ConsultationSerializer(serializers.ModelSerializer):
+    project_id = serializers.IntegerField(source="appointment.project_id", read_only=True)
+    expert_id = serializers.IntegerField(source="appointment.expert_id", read_only=True)
+
+    class Meta:
+        model = Consultation
+        fields = ["id", "appointment", "project_id", "expert_id", "status", "started_at", "completed_at", "created_at"]
+        read_only_fields = fields

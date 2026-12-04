@@ -38,7 +38,7 @@ class Appointment(models.Model):
 
     project = models.ForeignKey("projects.Project", on_delete=models.PROTECT, related_name="appointments")
     expert = models.ForeignKey("experts.ExpertProfile", on_delete=models.PROTECT, related_name="%(class)s_records")
-    consultation_id = models.PositiveIntegerField()
+    legacy_consultation_id = models.PositiveIntegerField(null=True, blank=True)
 
     slot = models.ForeignKey(
         AvailabilitySlot,
@@ -69,3 +69,17 @@ class Appointment(models.Model):
 
     def __str__(self):
         return f"Appointment {self.id} - {self.status}"
+
+
+class Consultation(models.Model):
+    class Status(models.TextChoices):
+        PLANNED = "planned", "Planned"
+        IN_PROGRESS = "in_progress", "In progress"
+        COMPLETED = "completed", "Completed"
+        CANCELLED = "cancelled", "Cancelled"
+
+    appointment = models.OneToOneField(Appointment, on_delete=models.PROTECT, related_name="consultation")
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.PLANNED)
+    started_at = models.DateTimeField(null=True, blank=True)
+    completed_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
