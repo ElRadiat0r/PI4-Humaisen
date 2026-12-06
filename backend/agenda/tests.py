@@ -15,7 +15,7 @@ class AgendaAPITests(APITestCase):
     def setUp(self):
         User = get_user_model()
         self.user = User.objects.create_user(
-            username="agenda_test",
+            email="agenda_test@test.com",
             password="TestPassword123!"
         )
         self.client.force_authenticate(user=self.user)
