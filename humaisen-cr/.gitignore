@@ -1,0 +1,6 @@
+*.egg-info/
+build/
+dist/
+*.sqlite3
+*.sqlite3-*
+*.log

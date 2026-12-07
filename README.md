@@ -8,6 +8,7 @@ HUMAISEN met en relation un client et un expert senior, appelé HumAI, autour d�
 | --- | --- |
 | [Passerelle IA et qualification](humaisen-ia/README.md) | Qualifie les demandes, tient la file de relecture et donne aux autres modules un accès commun à la génération de texte, à la transcription et aux embeddings. |
 | [Base de connaissances](humaisen-kb/README.md) | Recherche des extraits dans un corpus approuvé, restitue leurs sources et prépare l’anonymisation des cas. |
+| [Compte rendu — partie 3A](humaisen-cr/README.md) | Prépare le brouillon, permet sa relecture et sa validation par le HumAI, conserve les versions et transmet les statuts au dossier. Démonstration Django avec données fictives. |
 
 ## Essayer la partie 2
 
