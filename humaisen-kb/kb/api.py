@@ -13,9 +13,9 @@ from pydantic import BaseModel, Field
 
 from .anonymizer import ConsentementManquant, anonymiser
 from .cas import approuver_item, proposer_cas, retirer_cas
-from .db import connexion, initialiser_schema
+from .db import IndexIncompatible, connexion, initialiser_schema
 from .embeddings import get_provider
-from .search import contexte_pour_cr, search
+from .search import contexte_pour_cr, demande_cr, search
 
 app = FastAPI(title="HUMAISEN – Base de connaissances", version="0.1")
 
@@ -23,7 +23,13 @@ app = FastAPI(title="HUMAISEN – Base de connaissances", version="0.1")
 @app.on_event("startup")
 def _init():
     with connexion() as c:
-        initialiser_schema(c, get_provider().dim)
+        initialiser_schema(c, get_provider())
+
+
+@app.exception_handler(IndexIncompatible)
+async def _index_incompatible(requete, exc):
+    from fastapi.responses import JSONResponse
+    return JSONResponse(status_code=409, content={"detail": str(exc)})
 
 
 class Recherche(BaseModel):
@@ -45,6 +51,14 @@ class Dossier(BaseModel):
     domaine: str | None = None
     pieces: list[Piece] = []
     transcript: str | None = None
+
+
+class PourBrouillon(BaseModel):
+    dossier: Dossier
+    consultation_id: str
+    question: str
+    transcript: str
+    k: int = 5
 
 
 class TexteAAnonymiser(BaseModel):
@@ -77,6 +91,12 @@ def route_contexte(d: Dossier, k: int = 5):
     return contexte_pour_cr(d.model_dump(), k=k)
 
 
+@app.post("/demande-cr")
+def route_demande_cr(d: PourBrouillon):
+    """Corps prêt pour POST /v1/brouillons de la passerelle (personne 2)."""
+    return demande_cr(d.dossier.model_dump(), d.consultation_id, d.question, d.transcript, k=d.k)
+
+
 @app.post("/anonymiser")
 def route_anonymiser(t: TexteAAnonymiser):
     return anonymiser(t.texte, noms_connus=t.noms_connus, garder_lieux=t.garder_lieux).rapport()
@@ -89,6 +109,8 @@ def route_proposer_cas(d: DossierCas):
             return proposer_cas(c, d.model_dump())
     except ConsentementManquant as e:
         raise HTTPException(403, str(e))
+    except ValueError as e:  # domaine inconnu
+        raise HTTPException(422, str(e))
 
 
 @app.post("/items/{item_id}/approuver")

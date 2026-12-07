@@ -38,6 +38,13 @@ CREATE TABLE IF NOT EXISTS knowledge_chunk (
     tsv         tsvector GENERATED ALWAYS AS (to_tsvector('french', contenu)) STORED
 );
 
+-- Modèle d'embeddings qui a construit l'index (fournisseur|modèle|dimension).
+-- Recherche et indexation refusent de mélanger deux modèles (voir kb/db.py).
+CREATE TABLE IF NOT EXISTS knowledge_meta (
+    cle     TEXT PRIMARY KEY,
+    valeur  TEXT NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS idx_chunk_embedding ON knowledge_chunk
     USING hnsw (embedding vector_cosine_ops);
 CREATE INDEX IF NOT EXISTS idx_chunk_tsv ON knowledge_chunk USING gin (tsv);

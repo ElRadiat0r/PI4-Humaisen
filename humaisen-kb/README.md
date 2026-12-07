@@ -50,31 +50,51 @@ pytest -q tests
 uvicorn kb.api:app --reload --port 8004                # API, doc sur /docs
 ```
 
-## Contrat avec les autres (à valider au cadrage)
+## Contrat avec les autres
 
-**Personne 3 (CR)** appelle `POST /contexte` (ou `contexte_pour_cr()`) avec le dossier :
-
-```json
-{ "id": "D-1", "description": "...", "domaine": "finance_pme",
-  "pieces": [{"nom": "bilan.pdf", "texte": "..."}], "transcript": "..." }
-```
-
-et reçoit deux listes séparées :
+**Brouillon de CR (passerelle, personne 2 ; module CR, personne 3a)** : le plus simple est
+`POST /demande-cr` (ou `demande_cr()` en Python). Il renvoie le corps **exact** attendu par
+`POST /v1/brouillons` de la passerelle (`DemandeCR`) :
 
 ```json
 {
-  "dossier": [{"origine": "dossier", "extrait": "...", "source": {"dossier_id": "D-1", "element": "pièce : bilan.pdf"}}],
+  "dossier": {"id": "DOSSIER-2026-042", "description": "...", "domaine": "finance_pme",
+              "pieces": [{"nom": "bilan.pdf", "texte": "..."}]},
+  "consultation_id": "CONSULT-1",
+  "question": "Comment éviter le découvert ?",
+  "transcript": "..."
+}
+```
+
+→
+
+```json
+{
+  "dossier_id": "DOSSIER-2026-042", "consultation_id": "CONSULT-1", "question": "...", "transcript": "...",
+  "dossier": [{"origine": "dossier", "extrait": "...", "source": {"dossier_id": "DOSSIER-2026-042", "element": "pièce : bilan.pdf"}}],
   "corpus":  [{"origine": "corpus", "type": "ressource", "extrait": "...", "score": 0.032, "similarite": 0.71,
                "source": {"item_id": 3, "chunk_id": 8, "titre": "...", "source": "...", "auteur": "...",
                           "date": "2026-10-05", "url": null, "domaine": "finance_pme"}}]
 }
 ```
 
+`POST /contexte` (`contexte_pour_cr()`) renvoie seulement les deux listes `dossier` et `corpus`.
+Garanties, vérifiées par `tests/test_integration.py` contre le schéma de la passerelle :
+- au plus 16 extraits du dossier et 12 du corpus, 16 000 caractères par extrait ;
+- le transcript oriente la recherche mais n'est pas recopié dans `dossier` (la passerelle le
+  reçoit dans son champ `transcript`, cité `T1`) ;
+- `domaine` absent ou `indetermine` (qualification incertaine) → recherche dans tout le corpus ;
+- les pièces doivent arriver **déjà filtrées selon les droits** (module dossier, 3b) et avec
+  leur **texte extrait** (le module dossier ne stocke qu'une référence de fichier).
+
 **Personne 2 (passerelle IA)** : démarrer `../humaisen-ia`, puis définir
 `KB_EMBEDDING_PROVIDER=passerelle`, `KB_PASSERELLE_URL=http://127.0.0.1:8002` et le
 même `IA_SERVICE_TOKEN` côté backend. Le client interroge la dimension du modèle et passe
-par la passerelle pour l'indexation et la recherche. Recréer l’index de démonstration
-après un changement de modèle, même à dimension identique.
+par la passerelle pour l'indexation et la recherche.
+
+**Personne 3b (dossier)** : son module importe `kb/embeddings.py` (`get_provider`,
+`LocalSentenceTransformer`) pour le rattachement des questions : ne pas changer ces noms.
+Mêmes base PostgreSQL, tables distinctes (`knowledge_*` ici).
 
 **Personne 1 (audio)** : les transcripts peuvent être anonymisés avec `POST /anonymiser`.
 
@@ -83,13 +103,27 @@ besoin d'un écran admin pour relire et approuver les cas `propose`, et d'un aff
 sources pour le HumAI. Choix Supabase / Django à trancher : les deux fonctionnent
 (Supabase est un PostgreSQL avec pgvector).
 
+**À trancher ensemble** :
+- *Consentement de réutilisation* : le dossier (3b) n'a que `consentement_reprise`. Un cas
+  anonymisé a besoin d'un `consentement_reutilisation` distinct (cahier des charges :
+  « Consentements : enregistrement, réutilisation »). Proposition : colonne dans la table `dossier`.
+- *Format des sources dans le CR* : la passerelle renvoie `references` (`{"C1": {"origine":
+  "corpus", "source": {...}}}`), le contrat CR de 3b prévoit une liste à plat
+  (`{"origine": "corpus", "titre": "...", "item_id": 3}`). Garder une seule forme.
+
 ## Embeddings
 
 - `local` (par défaut) : `paraphrase-multilingual-MiniLM-L12-v2`, gratuit, rien ne sort de la machine.
+- `passerelle` : le service IA commun (personne 2) ; en démo il utilise « hachage-v1 ».
 - `mistral` : `mistral-embed` via l'API (clé `MISTRAL_API_KEY`).
 - `hashing` : sans modèle, uniquement pour tester hors ligne (ne comprend pas le sens).
 
-Changer de fournisseur change la dimension des vecteurs : relancer l'indexation avec `--reset`.
+L'index retient le modèle qui l'a construit (`knowledge_meta`, ex. `passerelle|demo|hachage-v1|384`).
+Si le modèle configuré est différent, **même à dimension identique**, recherche et indexation
+s'arrêtent avec un message clair (`IndexIncompatible`, HTTP 409) : relancer l'indexation avec `--reset`.
+
+Les domaines du corpus doivent être ceux de la qualification de la passerelle :
+`finance_pme`, `creation_entreprise`, `rh_management` (vérifié à l'indexation).
 
 ## Limites connues / pistes
 

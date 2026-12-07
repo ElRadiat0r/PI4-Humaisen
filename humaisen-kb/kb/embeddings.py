@@ -31,6 +31,7 @@ class LocalSentenceTransformer:
     def __init__(self, model_name: str = config.LOCAL_MODEL):
         from sentence_transformers import SentenceTransformer
 
+        self.model_name = model_name
         self.model = SentenceTransformer(model_name)
         self.dim = self.model.get_sentence_embedding_dimension()
 
@@ -88,6 +89,21 @@ class HashingEmbeddings:
             n = math.sqrt(sum(x * x for x in v)) or 1.0
             out.append([x / n for x in v])
         return out
+
+
+def identifiant(provider: EmbeddingProvider) -> str:
+    """Identité complète des vecteurs : fournisseur, modèle et dimension.
+
+    Deux modèles de même dimension produisent des vecteurs incomparables
+    (ex. « hachage-v1 » de la passerelle en démo et MiniLM en local, tous deux en 384) :
+    la dimension seule ne suffit pas à détecter un changement de modèle.
+    """
+    modele = (getattr(provider, "modele", None) or getattr(provider, "model_name", None)
+              or getattr(provider, "model", None))
+    if not isinstance(modele, str):
+        modele = "-"
+    fournisseur = getattr(provider, "fournisseur", None) or "-"
+    return f"{provider.name}|{fournisseur}|{modele}|{provider.dim}"
 
 
 @lru_cache(maxsize=1)
