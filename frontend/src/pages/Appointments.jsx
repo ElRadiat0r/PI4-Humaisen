@@ -35,6 +35,7 @@ function AppointmentCard({ appointment, consultation, project, expert, user, upd
   return <article style={{ border: "1px solid #ccc", borderRadius: 8, padding: 16, margin: "16px 0" }}>
     <h2><Link to={`/projects/${appointment.project_id}`}>{project?.title || `Dossier #${appointment.project_id}`}</Link></h2>
     <p>Expert: {expert?.display_name || `#${appointment.expert_id}`} · Appointment: {appointment.status}</p>
+    <p><Link to={`/history?appointment_id=${appointment.id}`}>Appointment history</Link></p>
     {appointment.starts_at && appointment.ends_at ? <p>{formatTime(appointment.starts_at)} – {formatTime(appointment.ends_at)} ({browserTimezone})</p> : <p>Appointment times are unavailable. Refresh to try again.</p>}
     {appointment.cancellation_reason && <p>Cancellation reason: {appointment.cancellation_reason}</p>}
     {error && <p role="alert">{error}</p>}

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import useResource from "../useResource";
 import { apiList } from "../api";
 import { createAvailability, updateAvailability, availabilityAction, deleteAvailability } from "../agenda";
@@ -46,6 +47,7 @@ export default function AvailabilityEditor({ profile }) {
       <button disabled={pending} onClick={() => action(() => availabilityAction(slot.id, slot.is_available ? "block" : "unblock"))}>{slot.is_available ? "Block" : "Unblock"}</button>{" "}
       <button disabled={pending} onClick={() => action(() => deleteAvailability(slot.id))}>Remove slot</button>
       </>}
+      {" "}<Link to={`/history?object_type=availabilityslot&object_id=${slot.id}`}>Slot history</Link>
     </li>)}</ul>
     <RecurrenceEditor key={`${profile.id}-${profile.timezone}`} profile={profile} changed={slots.reload} />
   </section>;

@@ -236,6 +236,19 @@ test("rescheduling asks the server for alternatives and submits the selected exa
   assert.deepEqual(JSON.parse(calls[1].options.body), alternative);
 });
 
+test("agenda history uses a read-only scoped request and hides non-structural metadata", async () => {
+  const { historyPath, visibleHistoryMetadata, historyValue } = await import("../src/history.js");
+  globalThis.fetch = async (url, options) => {
+    assert.ok(url.endsWith("agenda-history/?appointment_id=8&object_type=appointment"));
+    assert.equal(options.method, undefined);
+    return json([]);
+  };
+  await api(historyPath({ appointment_id: 8, object_type: "appointment" }));
+  assert.deepEqual(visibleHistoryMetadata({ status: "confirmed", changed_fields: ["note"], note: "Private note", reason: "Private reason", jwt: "private-token" }), [["status", "confirmed"], ["changed_fields", ["note"]]]);
+  assert.equal(historyValue(false), "No");
+  assert.equal(historyValue(["manual_blocked"]), "Availability blocking");
+});
+
 test("one-off datetime inputs convert to explicit ISO offsets and reject invalid dates", async () => {
   const { asIso, localInput } = await import("../src/time.js");
   const local = "2030-01-15T10:30";
