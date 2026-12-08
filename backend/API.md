@@ -21,11 +21,41 @@ Les dates et statuts serveur font autorité. Erreurs 400 validation, 401 session
   `experts/{id}/verify/` et `reject/` POST, admin uniquement ; refus `{reason}`.
 - `availability/` GET/POST ; `{id}/` GET/PATCH/DELETE ; `{id}/block/`, `unblock/` POST.
   Champs : `expert_id` (ID ExpertProfile), `starts_at`, `ends_at`, `is_available`, `note`.
-- `appointments/` GET/POST `{project_id,expert_id,slot}` ; `{id}/` GET ;
-  `{id}/cancel/` POST `{reason?}` ; `{id}/reschedule/` POST `{slot_id}`.
-- `matching/` POST `{required_skills:["Python"],starts_at,ends_at,candidates?:[{expert_id}]}`
+  Les notes sont renvoyées uniquement à l'expert propriétaire et aux administrateurs.
+- `appointments/` GET/POST `{project_id,expert_id,slot,starts_at?,ends_at?}` ; `{id}/` GET ;
+  `{id}/cancel/` POST `{reason?}` ; `{id}/reschedule/` POST `{slot_id,starts_at?,ends_at?}`.
+  Les dates facultatives sont toujours fournies ensemble, avec fuseau explicite.
+  Elles désignent le sous-intervalle réservé, entièrement contenu dans le créneau.
+  Sans dates, le créneau entier est réservé pour compatibilité. Chaque réponse porte
+  les propres `starts_at`/`ends_at` du rendez-vous, qui pilotent conflits et rappels.
+  Deux sous-intervalles adjacents peuvent partager un même créneau ; aucun chevauchement
+  confirmé n'est accepté pour un expert. Un seul rendez-vous confirmé par dossier reste autorisé.
+- `matching/` POST `{required_skills:["Python"],min_level?:1,starts_at,ends_at,candidates?:[{expert_id}]}`
   → `{results:[{expert_id,slot_ids,score,justification}]}` ; seuls les `slot_ids`
-  entièrement réservables sont proposés, à partir des profils et compétences de la base.
+  couvrant l'intervalle demandé et libres pour cet intervalle sont proposés.
+  `min_level` vaut 1 par défaut, de 1 à 3, comparé au niveau du profil en base.
+
+## Disponibilité immédiate et replanification
+
+`matching/` POST `{available_now:true,required_skills:["Python"],min_level?:1}` choisit
+un intervalle de dix minutes depuis l'heure serveur. Réponse : `server_time`, `ends_at`,
+`duration_minutes:10`, `results`. Aucun booléen de disponibilité déclaré par le client
+ni score/compétence envoyé dans `candidates` ne fait autorité.
+
+`appointments/immediate/` POST `{project_id,expert_id,slot,required_skills,min_level?:1}`
+recalcule l'heure de départ et les dix minutes après acquisition des verrous.
+Le créneau déclaré peut avoir déjà commencé mais doit rester ouvert et couvrir
+tout l'intervalle. Le serveur revérifie profil actif/vérifié, compétences, niveau,
+absence de chevauchement et absence de consultation `in_progress`, même si son
+horaire prévu est dépassé. Une carte devenue périmée peut donc être refusée avec 409.
+La consultation créée reste `planned`, sans appel audio ni démarrage automatique.
+
+`appointments/{id}/alternatives/` GET accepte une paire facultative `starts_at`/`ends_at`.
+Réponse `{results:[{slot_id,starts_at,ends_at}]}` : autres intervalles réservables du même
+expert, calculés en excluant le rendez-vous remplacé des conflits. Sans dates demandées,
+la durée actuelle est conservée au début des créneaux futurs. L'intervalle strictement
+identique n'est pas proposé. L'interface soumet l'option exacte retournée ; la mutation
+la revérifie sous verrou. Un rendez-vous annulé/commencé ne peut pas être replanifié.
 
 ## Consultation (lots 5–7)
 
@@ -59,7 +89,9 @@ sont régénérées/retirées. Les créneaux manuels ne sont pas modifiés.
 `{id}/exceptions/` GET/POST `{date,reason?}` ; DELETE
 `{id}/exceptions/{exceptionId}/` réactive la date puis régénère. Une exception
 concerne cette règle et cette date locale ; 409 si son occurrence est réservée.
-Seul propriétaire expert/admin écrit ; les utilisateurs connectés lisent les disponibilités.
+Seuls l'expert propriétaire et les administrateurs lisent ou modifient les règles et
+leurs exceptions. Les clients lisent les occurrences via `availability/`, sans notes
+ni motifs privés ; ils ne lisent pas les règles/exceptions d'un expert.
 
 ## Rappels dans l'application (lots 10–11)
 
@@ -70,10 +102,28 @@ pour le propriétaire client et l'expert, jusqu'au début du rendez-vous uniquem
 Unicité par destinataire/rendez-vous/seuil/révision d'horaire. Le serveur invalide
 les rappels lors d'annulation, replanification ou début/fin de consultation ;
 replanifier permet de nouveaux rappels pour le nouvel horaire. Une replanification
-vers le créneau actuel est sans effet et conserve les rappels et leur lecture.
+vers le même créneau ET le même intervalle est sans effet et conserve les rappels.
+Modifier l'intervalle dans le même créneau crée une nouvelle révision de rappels.
 Lecture et marquage réservés au destinataire, même pour les administrateurs.
 L'interface charge à l'ouverture puis toutes les 60 secondes si l'onglet est visible.
 Il n'y a pas d'e-mail, de push, ni de rappel garanti quand l'application est fermée.
+
+## Historique de l'agenda
+
+`agenda-history/` GET et `{id}/` GET uniquement ; filtres facultatifs `appointment_id`,
+`expert_id`, `object_type` (`availabilityslot`, `appointment`, `consultation`,
+`availabilityrule`, `availabilityexception`). Réponse : `id`, `actor_id`, `action`,
+`object_type`, `object_id`, `expert_id`, `appointment_id`, `created_at`, `metadata`.
+Les clients voient les événements de leurs rendez-vous ; un expert voit son agenda ;
+un administrateur voit l'ensemble. Les opérations privées de règles/créneaux ne sont
+pas rendues publiques aux clients.
+
+L'événement est écrit dans la même transaction que la mutation réussie. Échec ou
+action idempotente sans changement : aucun événement supplémentaire. La migration
+ne fabrique aucun historique antérieur. Les métadonnées structurelles filtrées ne
+contiennent ni notes, ni motifs d'absence/annulation, ni contenu de dossier, ni jetons.
+L'API n'offre ni création, ni modification, ni suppression d'événement ; cette règle
+applicative ne constitue pas une garantie d'inviolabilité contre un administrateur SQL.
 
 ## Limites de ce lot
 
