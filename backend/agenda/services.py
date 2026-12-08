@@ -10,6 +10,7 @@ from apps.projects.choices import ProjectStatus as S
 from apps.projects.services import change_status
 from .models import Appointment, AvailabilitySlot, Consultation
 from .permissions import require_booking, require_expert, is_admin, own_expert
+from .audit import record_event
 
 
 class Conflict(APIException):
@@ -66,11 +67,13 @@ def book(user, data, *, immediate=False):
         start, end = data.get("starts_at"), data.get("ends_at")
     start, end = ensure_slot(slot, expert, start=start, end=end, allow_now=immediate)
     appointment = Appointment.objects.create(project=project, expert=expert, slot=slot, starts_at=start, ends_at=end)
-    Consultation.objects.create(appointment=appointment)
+    consultation = Consultation.objects.create(appointment=appointment)
+    record_event(user, "consultation.created", consultation, metadata={"status": consultation.status})
     project.assigned_expert = expert
     project.save(update_fields=["assigned_expert", "updated_at"])
     change_status(project, S.MATCHED)
     change_status(project, S.SCHEDULED)
+    record_event(user, "appointment.immediate" if immediate else "appointment.booked", appointment, metadata={"starts_at": start, "ends_at": end, "slot_id": slot.pk, "status": appointment.status, "min_level": data.get("min_level", 1)})
     return appointment
 
 
@@ -86,6 +89,7 @@ def change_appointment(user, original, action, *, slot_id=None, reason="", start
         consultation = Consultation.objects.select_for_update().get(appointment=appointment)
         consultation.status = Consultation.Status.CANCELLED
         consultation.save(update_fields=["status"])
+        record_event(user, "consultation.cancelled", consultation, metadata={"status": consultation.status})
         appointment.status = Appointment.Status.CANCELLED
         appointment.cancellation_reason = reason
         appointment.save(update_fields=["status", "cancellation_reason", "updated_at"])
@@ -106,6 +110,7 @@ def change_appointment(user, original, action, *, slot_id=None, reason="", start
         appointment.save(update_fields=["slot", "starts_at", "ends_at", "updated_at"])
     from .notifications import invalidate_reminders
     invalidate_reminders(appointment)
+    record_event(user, "appointment.cancelled" if action == "cancel" else "appointment.rescheduled", appointment, metadata={"starts_at": appointment.starts_at, "ends_at": appointment.ends_at, "slot_id": appointment.slot_id, "status": appointment.status})
     return appointment
 
 
@@ -121,6 +126,7 @@ def change_slot(user, data=None, original=None, delete=False):
     if delete:
         if slot.appointments.exists():
             raise Conflict("A slot with appointment history must be retained.")
+        record_event(user, "availability.deleted", slot, metadata={"starts_at": slot.starts_at, "ends_at": slot.ends_at})
         slot.delete()
         return
     if "is_available" in data:
@@ -146,8 +152,17 @@ def change_slot(user, data=None, original=None, delete=False):
     if duplicate.exists():
         raise Conflict("This availability already exists.")
     if slot is None:
-        return AvailabilitySlot.objects.create(**data)
+        slot = AvailabilitySlot.objects.create(**data)
+        record_event(user, "availability.created", slot, metadata={"starts_at": slot.starts_at, "ends_at": slot.ends_at, "is_active": slot.is_available})
+        return slot
+    changed = [key for key, value in data.items() if getattr(slot, key) != value]
+    if not changed:
+        return slot
     for key, value in data.items():
         setattr(slot, key, value)
     slot.save()
+    action = "availability.updated"
+    if set(changed).issubset({"is_available", "manual_blocked"}):
+        action = "availability.unblocked" if slot.is_available else "availability.blocked"
+    record_event(user, action, slot, metadata={"changed_fields": changed, "starts_at": slot.starts_at, "ends_at": slot.ends_at, "is_active": slot.is_available})
     return slot

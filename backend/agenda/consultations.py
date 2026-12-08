@@ -13,6 +13,7 @@ from .models import Appointment, Consultation
 from .serializers import ConsultationSerializer
 from .permissions import is_admin, own_expert
 from .services import locked_context, Conflict
+from .audit import record_event
 
 
 @transaction.atomic
@@ -44,6 +45,7 @@ def transition_consultation(user, original, action):
     consultation.save(update_fields=["status", "started_at", "completed_at"])
     from .notifications import invalidate_reminders
     invalidate_reminders(appointment)
+    record_event(user, "consultation.started" if action == "start" else "consultation.completed", consultation, metadata={"status": consultation.status, "starts_at": appointment.starts_at, "ends_at": appointment.ends_at})
     return consultation
 
 

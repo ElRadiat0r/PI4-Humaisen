@@ -126,3 +126,18 @@ class Notification(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["appointment", "recipient", "lead_minutes", "revision"], name="unique_recipient_appointment_reminder")]
+
+
+class AgendaAuditEvent(models.Model):
+    actor = models.ForeignKey("accounts.User", on_delete=models.PROTECT, related_name="agenda_audit_events")
+    action = models.CharField(max_length=64)
+    object_type = models.CharField(max_length=40)
+    object_id = models.PositiveBigIntegerField()
+    expert = models.ForeignKey("experts.ExpertProfile", on_delete=models.PROTECT, null=True, blank=True, related_name="agenda_audit_events")
+    appointment = models.ForeignKey(Appointment, on_delete=models.PROTECT, null=True, blank=True, related_name="audit_events")
+    created_at = models.DateTimeField(auto_now_add=True)
+    metadata = models.JSONField(default=dict)
+
+    class Meta:
+        ordering = ["-created_at", "-pk"]
+        indexes = [models.Index(fields=["expert", "created_at"]), models.Index(fields=["appointment", "created_at"])]

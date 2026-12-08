@@ -15,6 +15,7 @@ from apps.experts.models import ExpertProfile
 from .models import AvailabilityException, AvailabilityRule, AvailabilitySlot, Appointment
 from .permissions import require_expert
 from .services import Conflict
+from .audit import record_event
 
 
 class RuleSerializer(serializers.ModelSerializer):
@@ -91,7 +92,7 @@ def desired_occurrences(rule, now):
     return desired, warnings
 
 
-def generate_locked(rule, *, reconcile=False):
+def generate_locked(rule, *, actor, reconcile=False):
     """Caller holds the expert and rule locks. Manual slots are never modified."""
     now = timezone.now()
     desired, warnings = desired_occurrences(rule, now)
@@ -103,9 +104,12 @@ def generate_locked(rule, *, reconcile=False):
             if slot.appointments.filter(status=Appointment.Status.CONFIRMED).exists():
                 warnings.append(f"Slot {slot.pk}: confirmed appointment retained at its original time.")
             elif slot.appointments.exists() or slot.manual_blocked:
-                slot.is_available = False
-                slot.save(update_fields=["is_available", "updated_at"])
+                if slot.is_available:
+                    slot.is_available = False
+                    slot.save(update_fields=["is_available", "updated_at"])
+                    record_event(actor, "availability.rule_blocked", slot, metadata={"rule_id": rule.pk, "is_active": False})
             else:
+                record_event(actor, "availability.deleted", slot, metadata={"rule_id": rule.pk})
                 slot.delete()
     created = 0
     for (start, end), day in desired.items():
@@ -116,12 +120,14 @@ def generate_locked(rule, *, reconcile=False):
             elif reconcile and not exact.is_available and not exact.manual_blocked and not exact.appointments.filter(status=Appointment.Status.CONFIRMED).exists():
                 exact.is_available = True
                 exact.save(update_fields=["is_available", "updated_at"])
+                record_event(actor, "availability.rule_unblocked", exact, metadata={"rule_id": rule.pk, "is_active": True})
             continue
         if Appointment.objects.filter(expert_id=rule.expert_id, status=Appointment.Status.CONFIRMED,
                 starts_at__lt=end, ends_at__gt=start).exists():
             warnings.append(f"{day.isoformat()}: confirmed overlapping appointment retained; occurrence skipped.")
             continue
-        AvailabilitySlot.objects.create(expert_id=rule.expert_id, rule=rule, starts_at=start, ends_at=end)
+        generated = AvailabilitySlot.objects.create(expert_id=rule.expert_id, rule=rule, starts_at=start, ends_at=end)
+        record_event(actor, "availability.generated", generated, metadata={"rule_id": rule.pk, "starts_at": start, "ends_at": end})
         created += 1
     return {"created": created, "warnings": warnings}
 
@@ -133,6 +139,8 @@ def mutate_rule(user, *, data=None, original=None, delete=False, generate=False)
     expert = get_object_or_404(ExpertProfile.objects.select_for_update(), pk=expert_id)
     require_expert(user, expert)
     rule = get_object_or_404(AvailabilityRule.objects.select_for_update(), pk=original.pk) if original else None
+    is_new = rule is None
+    changed = [key for key, value in data.items() if rule and getattr(rule, key) != value]
     if rule:
         if "expert" in data and data["expert"].pk != rule.expert_id:
             raise ValidationError({"expert_id": "The expert of a rule cannot be changed."})
@@ -151,10 +159,18 @@ def mutate_rule(user, *, data=None, original=None, delete=False, generate=False)
         rule = AvailabilityRule.objects.create(**data)
     if delete:
         rule.is_active = False
-    outcome = generate_locked(rule, reconcile=bool(data) or delete)
+    outcome = generate_locked(rule, actor=user, reconcile=bool(data) or delete)
     if delete:
+        for exception in rule.exceptions.all():
+            record_event(user, "exception.deleted", exception, metadata={"rule_id": rule.pk, "date": exception.date})
+        for retained in rule.slots.all():
+            record_event(user, "availability.rule_detached", retained, metadata={"rule_id": rule.pk, "changed_fields": ["rule"]})
+        record_event(user, "rule.deleted", rule)
         rule.delete()
         return None
+    if is_new or changed or outcome["created"]:
+        action = "rule.created" if is_new else ("rule.updated" if changed else "rule.generated")
+        record_event(user, action, rule, metadata={"generated_count": outcome["created"], "changed_fields": changed, "is_active": rule.is_active})
     rule.generation = outcome
     return rule
 
@@ -166,8 +182,9 @@ def change_exception(user, original, *, data=None, exception_id=None):
     rule = get_object_or_404(AvailabilityRule.objects.select_for_update(), pk=original.pk)
     if exception_id is not None:
         exception = get_object_or_404(AvailabilityException.objects.select_for_update(), pk=exception_id, rule=rule)
+        record_event(user, "exception.deleted", exception, metadata={"rule_id": rule.pk, "date": exception.date})
         exception.delete()
-        generate_locked(rule, reconcile=True)
+        generate_locked(rule, actor=user, reconcile=True)
         return None
     day = data["date"]
     if not rule.date_from <= day <= rule.date_to:
@@ -177,8 +194,12 @@ def change_exception(user, original, *, data=None, exception_id=None):
     for slot in slots:
         if slot.starts_at.astimezone(zone).date() == day and slot.appointments.filter(status=Appointment.Status.CONFIRMED).exists():
             raise Conflict("Cancel or reschedule the confirmed appointment before excluding this date.")
-    exception, _ = AvailabilityException.objects.update_or_create(rule=rule, date=day, defaults={"reason": data.get("reason", "")})
-    generate_locked(rule, reconcile=True)
+    previous = AvailabilityException.objects.filter(rule=rule, date=day).first()
+    changed = previous is None or previous.reason != data.get("reason", "")
+    exception, created = AvailabilityException.objects.update_or_create(rule=rule, date=day, defaults={"reason": data.get("reason", "")})
+    if changed:
+        record_event(user, "exception.created" if created else "exception.updated", exception, metadata={"rule_id": rule.pk, "date": day})
+    generate_locked(rule, actor=user, reconcile=True)
     return exception
 
 

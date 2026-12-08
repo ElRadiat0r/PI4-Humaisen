@@ -1,6 +1,7 @@
 
 from django.urls import path, include
 from rest_framework.routers import DefaultRouter
+from .audit import AgendaHistoryViewSet
 from .notifications import NotificationViewSet
 
 from .consultations import ConsultationViewSet
@@ -13,6 +14,7 @@ from .views import (
 from .recurrence import AvailabilityRuleViewSet
 
 router = DefaultRouter()
+router.register("agenda-history", AgendaHistoryViewSet, basename="agenda-history")
 router.register("notifications", NotificationViewSet, basename="notification")
 router.register("availability-rules", AvailabilityRuleViewSet, basename="availability-rule")
 router.register("availability", AvailabilityViewSet, basename="availability")
