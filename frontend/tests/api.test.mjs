@@ -223,6 +223,19 @@ test("available-now search and reservation use server time without sending brows
   assert.deepEqual(calls[1].body, { project_id: 4, expert_id: 5, slot: 6, required_skills: ["Python"], min_level: 2 });
 });
 
+test("rescheduling asks the server for alternatives and submits the selected exact interval", async () => {
+  const { getRescheduleAlternatives, rescheduleFromAlternative } = await import("../src/agenda.js");
+  const alternative = { slot_id: 7, starts_at: "2030-01-01T10:00:00+01:00", ends_at: "2030-01-01T10:30:00+01:00" };
+  const calls = [];
+  globalThis.fetch = async (url, options) => { calls.push({ url, options }); return json({ results: [alternative] }); };
+  const response = await getRescheduleAlternatives(8, { starts_at: alternative.starts_at, ends_at: alternative.ends_at });
+  await rescheduleFromAlternative(8, response.results[0]);
+  const query = new URL(calls[0].url);
+  assert.ok(query.pathname.endsWith("appointments/8/alternatives/"));
+  assert.equal(query.searchParams.get("starts_at"), alternative.starts_at);
+  assert.deepEqual(JSON.parse(calls[1].options.body), alternative);
+});
+
 test("one-off datetime inputs convert to explicit ISO offsets and reject invalid dates", async () => {
   const { asIso, localInput } = await import("../src/time.js");
   const local = "2030-01-15T10:30";

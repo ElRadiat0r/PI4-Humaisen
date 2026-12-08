@@ -10,7 +10,8 @@ from rest_framework.views import APIView
 from .models import AvailabilitySlot, Appointment
 from . import services
 from .serializers import CancelSerializer, RescheduleSerializer, MatchingSerializer, AgendaQuerySerializer
-from .serializers import ImmediateBookingSerializer
+from .serializers import ImmediateBookingSerializer, AlternativeQuerySerializer
+from .alternatives import reschedule_alternatives
 from django.utils import timezone
 from datetime import timedelta
 from .models import Consultation
@@ -107,6 +108,12 @@ class AppointmentViewSet(viewsets.ModelViewSet):
         data.is_valid(raise_exception=True)
         appointment = services.change_appointment(request.user, self.get_object(), "reschedule", slot_id=data.validated_data["slot_id"], starts_at=data.validated_data.get("starts_at"), ends_at=data.validated_data.get("ends_at"))
         return Response(self.get_serializer(appointment).data)
+
+    @action(detail=True, methods=["get"])
+    def alternatives(self, request, pk=None):
+        data = AlternativeQuerySerializer(data=request.query_params)
+        data.is_valid(raise_exception=True)
+        return Response({"results": reschedule_alternatives(self.get_object(), data.validated_data)})
 
 
 class MatchingAPIView(APIView):

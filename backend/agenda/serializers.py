@@ -103,6 +103,18 @@ class RescheduleSerializer(serializers.Serializer):
         return data
 
 
+class AlternativeQuerySerializer(serializers.Serializer):
+    starts_at = AwareDateTimeField(required=False)
+    ends_at = AwareDateTimeField(required=False)
+
+    def validate(self, data):
+        if ("starts_at" in data) != ("ends_at" in data):
+            raise serializers.ValidationError("Supply both starts_at and ends_at, or neither.")
+        if "starts_at" in data and (data["starts_at"] <= timezone.now() or data["ends_at"] <= data["starts_at"]):
+            raise serializers.ValidationError("The requested alternative must be a future, positive interval.")
+        return data
+
+
 class CandidateSerializer(serializers.Serializer):
     # Legacy metadata is deliberately ignored. Only this ID restricts the search.
     expert_id = serializers.IntegerField(min_value=1)
