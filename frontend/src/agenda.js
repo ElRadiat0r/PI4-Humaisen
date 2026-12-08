@@ -1,6 +1,9 @@
 import { api } from "./api.js";
 
 export const bookAppointment = (data) => api("appointments/", { method: "POST", body: data });
+export const bookImmediateAppointment = ({ project_id, expert_id, slot, required_skills, min_level }) => api("appointments/immediate/", {
+  method: "POST", body: { project_id, expert_id, slot, required_skills, min_level },
+});
 export const cancelAppointment = (id, reason) => api(`appointments/${id}/cancel/`, { method: "POST", body: { reason } });
 export const rescheduleAppointment = (id, slot_id, window = {}) => api(`appointments/${id}/reschedule/`, { method: "POST", body: { slot_id, ...window } });
 export const transitionConsultation = (id, action) => api(`consultations/${id}/${action}/`, { method: "POST" });

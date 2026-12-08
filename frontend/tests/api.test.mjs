@@ -207,6 +207,22 @@ test("matching sends the selected minimum expert level and defaults to Confirmed
   assert.throws(() => matchingCriteria(["Python"], 4), /between 1 and 3/);
 });
 
+test("available-now search and reservation use server time without sending browser timestamps", async () => {
+  const { matchExperts, matchingCriteria, bookImmediateAppointment } = await import("../src/agenda.js");
+  const calls = [];
+  globalThis.fetch = async (url, options) => {
+    calls.push({ url, body: JSON.parse(options.body) });
+    return json({ server_time: "2030-01-01T10:00:00Z", ends_at: "2030-01-01T10:10:00Z", duration_minutes: 10, results: [] });
+  };
+  const criteria = matchingCriteria(["Python"], 2);
+  const result = await matchExperts({ ...criteria, available_now: true });
+  await bookImmediateAppointment({ project_id: 4, expert_id: 5, slot: 6, ...criteria, starts_at: "1900-01-01T00:00:00Z" });
+  assert.equal(result.duration_minutes, 10);
+  assert.deepEqual(calls[0].body, { required_skills: ["Python"], min_level: 2, available_now: true });
+  assert.ok(calls[1].url.endsWith("appointments/immediate/"));
+  assert.deepEqual(calls[1].body, { project_id: 4, expert_id: 5, slot: 6, required_skills: ["Python"], min_level: 2 });
+});
+
 test("one-off datetime inputs convert to explicit ISO offsets and reject invalid dates", async () => {
   const { asIso, localInput } = await import("../src/time.js");
   const local = "2030-01-15T10:30";
