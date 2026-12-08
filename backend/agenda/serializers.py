@@ -98,6 +98,7 @@ class CandidateSerializer(serializers.Serializer):
 
 
 class MatchingSerializer(serializers.Serializer):
+    min_level = serializers.IntegerField(min_value=1, max_value=3, default=1)
     required_skills = serializers.ListField(child=serializers.CharField(max_length=100, allow_blank=False), allow_empty=False, max_length=100)
     starts_at = AwareDateTimeField()
     ends_at = AwareDateTimeField()

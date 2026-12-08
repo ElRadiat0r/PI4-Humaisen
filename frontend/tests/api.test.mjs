@@ -185,6 +185,17 @@ test("matching offers only server-approved whole slots, excluding a busy wide sl
   assert.deepEqual(bookableMatchingSlots({ expert_id: 5 }, slots, "2030-01-01T13:00:00Z", "2030-01-01T14:00:00Z"), []);
 });
 
+test("matching sends the selected minimum expert level and defaults to Confirmed", async () => {
+  const { matchingCriteria, matchExperts } = await import("../src/agenda.js");
+  assert.equal(matchingCriteria(["Python"]).min_level, 1);
+  globalThis.fetch = async (_url, options) => {
+    assert.deepEqual(JSON.parse(options.body), { required_skills: ["Python"], min_level: 2 });
+    return json({ results: [] });
+  };
+  await matchExperts(matchingCriteria(["Python"], "2"));
+  assert.throws(() => matchingCriteria(["Python"], 4), /between 1 and 3/);
+});
+
 test("one-off datetime inputs convert to explicit ISO offsets and reject invalid dates", async () => {
   const { asIso, localInput } = await import("../src/time.js");
   const local = "2030-01-15T10:30";

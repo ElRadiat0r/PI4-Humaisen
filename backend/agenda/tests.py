@@ -239,6 +239,15 @@ class SlotMutationTests(AgendaFixture):
 
 
 class MatchingValidationTests(AgendaFixture):
+    def test_minimum_level_uses_database_level_and_validates_range(self):
+        self.assertEqual(len(self.matching().data["results"]), 1)
+        self.assertEqual(self.matching(min_level=2).data["results"], [])
+        self.expert.level = 3
+        self.expert.save()
+        self.assertEqual(len(self.matching(min_level=3).data["results"]), 1)
+        for value in (0, 4, "bad", None):
+            self.assertEqual(self.matching(min_level=value).status_code, 400)
+
     def matching(self, **overrides):
         body = {"required_skills": ["Python"], "starts_at": self.start.isoformat(), "ends_at": self.end.isoformat()}
         body.update(overrides)

@@ -2,13 +2,15 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import useResource from "../useResource";
 import { api, apiList } from "../api";
-import { bookAppointment, matchExperts, bookableMatchingSlots } from "../agenda";
+import { bookAppointment, matchExperts, bookableMatchingSlots, matchingCriteria } from "../agenda";
+import { LEVELS } from "../experts";
 import { asIso, browserTimezone, formatTime } from "../time";
 
 export default function MatchingBooking({ projectId, booked }) {
   const skills = useResource("skills/");
   const profiles = useResource("experts/");
   const [required, setRequired] = useState([]);
+  const [minimumLevel, setMinimumLevel] = useState(1);
   const [start, setStart] = useState("");
   const [end, setEnd] = useState("");
   const [results, setResults] = useState(null);
@@ -18,7 +20,7 @@ export default function MatchingBooking({ projectId, booked }) {
   async function search(event) {
     event.preventDefault(); setPending(true); setError(""); setMessage(""); setResults(null);
     try {
-      const body = { required_skills: required, starts_at: asIso(start), ends_at: asIso(end) };
+      const body = { ...matchingCriteria(required, minimumLevel), starts_at: asIso(start), ends_at: asIso(end) };
       const [matches, slots] = await Promise.all([matchExperts(body), api("availability/")]);
       setResults({ matches: matches.results, slots: apiList(slots), starts_at: body.starts_at, ends_at: body.ends_at });
     } catch (failure) { setError(failure.message); }
@@ -39,6 +41,7 @@ export default function MatchingBooking({ projectId, booked }) {
         {apiList(skills.data).map((skill) => <label key={skill.id} style={{ display: "inline-block", marginRight: 12 }}><input type="checkbox" checked={required.includes(skill.name)} onChange={(e) => setRequired((current) => e.target.checked ? [...current, skill.name] : current.filter((name) => name !== skill.name))} /> {skill.name}</label>)}
         {skills.data && apiList(skills.data).length === 0 && <p>No skill is available yet.</p>}
       </fieldset>
+      <label>Minimum expert level<select value={minimumLevel} onChange={(e) => setMinimumLevel(Number(e.target.value))}>{LEVELS.map(([level, name]) => <option key={level} value={level}>{name}</option>)}</select></label>
       <p>Search times use {browserTimezone}. Booking reserves the entire slot shown.</p>
       <label>From<input type="datetime-local" value={start} onChange={(e) => setStart(e.target.value)} required /></label>
       <label>Until<input type="datetime-local" value={end} onChange={(e) => setEnd(e.target.value)} required /></label>

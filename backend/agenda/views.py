@@ -117,7 +117,7 @@ class MatchingAPIView(APIView):
         for expert_id, slot_id in available.values_list("expert_id", "pk"):
             slot_ids.setdefault(expert_id, []).append(slot_id)
         experts = ExpertProfile.objects.filter(is_active=True, verification_status="VERIFIED",
-            pk__in=slot_ids).prefetch_related(Prefetch("expert_skills", queryset=ExpertSkill.objects.select_related("skill")))
+            level__gte=params["min_level"], pk__in=slot_ids).prefetch_related(Prefetch("expert_skills", queryset=ExpertSkill.objects.select_related("skill")))
         if "candidates" in params:
             experts = experts.filter(pk__in={item["expert_id"] for item in params["candidates"]})
         required = set(params["required_skills"])

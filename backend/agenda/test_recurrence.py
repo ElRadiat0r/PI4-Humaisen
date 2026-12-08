@@ -128,10 +128,10 @@ class WeeklyRuleTests(APITestCase):
         other = get_user_model().objects.create_user(email="other.rule@test.test", role="humai")
         self.client.force_authenticate(other)
         url = f"/api/availability-rules/{response.data['id']}/"
-        self.assertEqual(self.client.patch(url, {"is_active": False}, format="json").status_code, 403)
-        self.assertEqual(self.client.post(url+"generate/").status_code, 403)
+        self.assertEqual(self.client.patch(url, {"is_active": False}, format="json").status_code, 404)
+        self.assertEqual(self.client.post(url+"generate/").status_code, 404)
         self.assertEqual(self.create().status_code, 403)
-        self.assertEqual(self.client.get(url).status_code, 200)
+        self.assertEqual(self.client.get(url).status_code, 404)
 
     def test_disabling_rule_keeps_manual_slots_unchanged(self):
         response = self.create()
