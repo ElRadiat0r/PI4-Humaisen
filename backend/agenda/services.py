@@ -1,5 +1,6 @@
 """Agenda transactions: lock project, expert, appointment, then slot in that order."""
 from django.db import transaction
+from datetime import timedelta
 from django.utils import timezone
 from django.shortcuts import get_object_or_404
 from rest_framework.exceptions import APIException, ValidationError, PermissionDenied
@@ -43,13 +44,27 @@ def ensure_slot(slot, expert, exclude=None, *, start=None, end=None, allow_now=F
 
 
 @transaction.atomic
-def book(user, data):
+def book(user, data, *, immediate=False):
     project, expert = locked_context(data["project"].pk, data["expert"].pk)
     require_booking(user, project)
     if project.status != S.SUBMITTED or project.appointments.filter(status=Appointment.Status.CONFIRMED).exists():
         raise Conflict("A project can only be booked once, from its submitted state.")
     slot = get_object_or_404(AvailabilitySlot.objects.select_for_update(), pk=data["slot"].pk)
-    start, end = ensure_slot(slot, expert, start=data.get("starts_at"), end=data.get("ends_at"))
+    if immediate:
+        if expert.level < data["min_level"]:
+            raise Conflict("The expert no longer satisfies the minimum level.")
+        skills = {item.skill.name.casefold() for item in expert.expert_skills.select_related("skill")}
+        if not set(data["required_skills"]).issubset(skills):
+            raise Conflict("The expert no longer satisfies the required skills.")
+        if Consultation.objects.filter(appointment__expert=expert, status=Consultation.Status.IN_PROGRESS).exists():
+            raise Conflict("The expert has a consultation in progress, including a possible overrun.")
+        start = timezone.now()
+        end = start + timedelta(minutes=10)
+        if start < slot.starts_at or end > slot.ends_at:
+            raise Conflict("The availability no longer covers the next ten minutes.")
+    else:
+        start, end = data.get("starts_at"), data.get("ends_at")
+    start, end = ensure_slot(slot, expert, start=start, end=end, allow_now=immediate)
     appointment = Appointment.objects.create(project=project, expert=expert, slot=slot, starts_at=start, ends_at=end)
     Consultation.objects.create(appointment=appointment)
     project.assigned_expert = expert

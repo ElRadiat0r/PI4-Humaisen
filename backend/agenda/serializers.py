@@ -110,20 +110,36 @@ class CandidateSerializer(serializers.Serializer):
 
 class MatchingSerializer(serializers.Serializer):
     min_level = serializers.IntegerField(min_value=1, max_value=3, default=1)
+    available_now = serializers.BooleanField(default=False)
     required_skills = serializers.ListField(child=serializers.CharField(max_length=100, allow_blank=False), allow_empty=False, max_length=100)
-    starts_at = AwareDateTimeField()
-    ends_at = AwareDateTimeField()
+    starts_at = AwareDateTimeField(required=False)
+    ends_at = AwareDateTimeField(required=False)
     candidates = CandidateSerializer(many=True, required=False, max_length=500)
 
     def validate_required_skills(self, value):
         return sorted({skill.strip().casefold() for skill in value})
 
     def validate(self, data):
+        if data["available_now"]:
+            return data
+        if "starts_at" not in data or "ends_at" not in data:
+            raise serializers.ValidationError("Supply starts_at and ends_at for a scheduled search.")
         if data["ends_at"] <= data["starts_at"]:
             raise serializers.ValidationError({"ends_at": "The end time must be after the start time."})
         if data["starts_at"] <= timezone.now():
             raise serializers.ValidationError({"starts_at": "The requested time must be in the future."})
         return data
+
+
+class ImmediateBookingSerializer(serializers.Serializer):
+    project_id = serializers.PrimaryKeyRelatedField(source="project", queryset=Project.objects.all())
+    expert_id = serializers.PrimaryKeyRelatedField(source="expert", queryset=ExpertProfile.objects.all())
+    slot = serializers.PrimaryKeyRelatedField(queryset=AvailabilitySlot.objects.all())
+    required_skills = serializers.ListField(child=serializers.CharField(max_length=100, allow_blank=False), allow_empty=False, max_length=100)
+    min_level = serializers.IntegerField(min_value=1, max_value=3, default=1)
+
+    def validate_required_skills(self, value):
+        return sorted({skill.strip().casefold() for skill in value})
 
 
 class AgendaQuerySerializer(serializers.Serializer):

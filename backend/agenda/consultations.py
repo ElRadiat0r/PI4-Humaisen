@@ -27,6 +27,8 @@ def transition_consultation(user, original, action):
             return consultation
         if consultation.status != Consultation.Status.PLANNED or appointment.status != Appointment.Status.CONFIRMED or project.status != S.SCHEDULED:
             raise Conflict("Only a planned consultation for a scheduled appointment can be started.")
+        if Consultation.objects.filter(appointment__expert=expert, status=Consultation.Status.IN_PROGRESS).exclude(pk=consultation.pk).exists():
+            raise Conflict("This expert already has another consultation in progress.")
         consultation.status = Consultation.Status.IN_PROGRESS
         consultation.started_at = timezone.now()
         change_status(project, S.IN_PROGRESS)

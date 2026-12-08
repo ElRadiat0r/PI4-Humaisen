@@ -10,6 +10,10 @@ from rest_framework.views import APIView
 from .models import AvailabilitySlot, Appointment
 from . import services
 from .serializers import CancelSerializer, RescheduleSerializer, MatchingSerializer, AgendaQuerySerializer
+from .serializers import ImmediateBookingSerializer
+from django.utils import timezone
+from datetime import timedelta
+from .models import Consultation
 from apps.experts.models import ExpertProfile, ExpertSkill
 from django.db.models import Q, Exists, OuterRef, Prefetch
 from .permissions import is_admin
@@ -83,6 +87,13 @@ class AppointmentViewSet(viewsets.ModelViewSet):
         appointment = services.book(request.user, serializer.validated_data)
         return Response(self.get_serializer(appointment).data, status=status.HTTP_201_CREATED)
 
+    @action(detail=False, methods=["post"])
+    def immediate(self, request):
+        serializer = ImmediateBookingSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        appointment = services.book(request.user, serializer.validated_data, immediate=True)
+        return Response(self.get_serializer(appointment).data, status=status.HTTP_201_CREATED)
+
     @action(detail=True, methods=["post"])
     def cancel(self, request, pk=None):
         data = CancelSerializer(data=request.data)
@@ -105,7 +116,9 @@ class MatchingAPIView(APIView):
         data = MatchingSerializer(data=request.data)
         data.is_valid(raise_exception=True)
         params = data.validated_data
-        start, end = params["starts_at"], params["ends_at"]
+        now_mode = params["available_now"]
+        start = timezone.now() if now_mode else params["starts_at"]
+        end = start+timedelta(minutes=10) if now_mode else params["ends_at"]
         busy = Appointment.objects.filter(status=Appointment.Status.CONFIRMED,
             expert_id=OuterRef("expert_id"), starts_at__lt=end, ends_at__gt=start)
         available = AvailabilitySlot.objects.filter(is_available=True, starts_at__lte=start,
@@ -117,6 +130,9 @@ class MatchingAPIView(APIView):
             slot_ids.setdefault(expert_id, []).append(slot_id)
         experts = ExpertProfile.objects.filter(is_active=True, verification_status="VERIFIED",
             level__gte=params["min_level"], pk__in=slot_ids).prefetch_related(Prefetch("expert_skills", queryset=ExpertSkill.objects.select_related("skill")))
+        if now_mode:
+            active_experts = Consultation.objects.filter(status=Consultation.Status.IN_PROGRESS).values("appointment__expert_id")
+            experts = experts.exclude(pk__in=active_experts)
         if "candidates" in params:
             experts = experts.filter(pk__in={item["expert_id"] for item in params["candidates"]})
         required = set(params["required_skills"])
@@ -130,4 +146,7 @@ class MatchingAPIView(APIView):
                 "score": 70 + 20 + min(expert.years_experience, 10),
                 "justification": "All required skills match; availability confirmed; expert verified."})
         results.sort(key=lambda result: (-result["score"], result["expert_id"]))
-        return Response({"results": results})
+        response = {"results": results}
+        if now_mode:
+            response.update(server_time=start.isoformat(), ends_at=end.isoformat(), duration_minutes=10)
+        return Response(response)
