@@ -151,3 +151,48 @@ class AgendaConcurrencyTests(TransactionTestCase):
         results = self.race(("post", f"/api/availability-rules/{rule.pk}/generate/", {}), ("post", f"/api/availability-rules/{rule.pk}/generate/", {}))
         self.assertEqual(results, [200, 200])
         self.assertEqual(AvailabilitySlot.objects.filter(rule=rule).count(), 1)
+
+    def test_adjacent_windows_on_same_slot_both_commit(self):
+        middle = self.slots[0].starts_at+timedelta(minutes=30)
+        first = {**self.payload(self.projects[0], self.slots[0]), "starts_at": self.slots[0].starts_at.isoformat(), "ends_at": middle.isoformat()}
+        second = {**self.payload(self.projects[1], self.slots[0]), "starts_at": middle.isoformat(), "ends_at": self.slots[0].ends_at.isoformat()}
+        self.assertEqual(self.race(("post", "/api/appointments/", first), ("post", "/api/appointments/", second)), [201, 201])
+        self.assertEqual(Appointment.objects.filter(slot=self.slots[0], status="confirmed").count(), 2)
+
+    def test_two_immediate_clients_cannot_claim_same_ten_minutes(self):
+        from .models import AgendaAuditEvent
+        from apps.experts.models import Skill, ExpertSkill
+        from unittest.mock import patch
+        now = timezone.now()
+        self.slots[0].starts_at, self.slots[0].ends_at = now-timedelta(minutes=5), now+timedelta(minutes=45)
+        self.slots[0].save()
+        skill = Skill.objects.create(name="Concurrent skill")
+        ExpertSkill.objects.create(expert=self.expert, skill=skill)
+        requests = [("post", "/api/appointments/immediate/", {**self.payload(project, self.slots[0]), "required_skills": [skill.name]}) for project in self.projects]
+        with patch("agenda.services.timezone.now", return_value=now):
+            self.assertEqual(sorted(self.race(*requests)), [201, 409])
+        appointment = Appointment.objects.get(status="confirmed")
+        self.assertEqual((appointment.starts_at, appointment.ends_at), (now, now+timedelta(minutes=10)))
+        self.assertEqual(AgendaAuditEvent.objects.filter(action="appointment.immediate").count(), 1)
+
+    def test_immediate_booking_racing_overrun_completion_is_serialized(self):
+        from .models import Consultation
+        from apps.experts.models import Skill, ExpertSkill
+        from unittest.mock import patch
+        now = timezone.now()
+        self.slots[0].starts_at, self.slots[0].ends_at = now-timedelta(minutes=5), now+timedelta(minutes=45)
+        self.slots[0].save()
+        skill = Skill.objects.create(name="Overrun skill")
+        ExpertSkill.objects.create(expert=self.expert, skill=skill)
+        self.projects[0].status = "IN_PROGRESS"
+        self.projects[0].assigned_expert = self.expert
+        self.projects[0].save()
+        old = Appointment.objects.create(project=self.projects[0], expert=self.expert, slot=self.slots[0], starts_at=now-timedelta(hours=2), ends_at=now-timedelta(hours=1))
+        consultation = Consultation.objects.create(appointment=old, status="in_progress", started_at=now-timedelta(hours=2))
+        with patch("agenda.services.timezone.now", return_value=now):
+            result = self.race(("post", "/api/appointments/immediate/", {**self.payload(self.projects[1], self.slots[0]), "required_skills": [skill.name]}), ("post", f"/api/consultations/{consultation.pk}/complete/", {}, self.expert.user_id))
+        self.assertIn(result[0], [201, 409])
+        self.assertEqual(result[1], 200)
+        consultation.refresh_from_db()
+        self.assertEqual(consultation.status, "completed")
+        self.assertEqual(Consultation.objects.filter(status="in_progress").count(), 0)

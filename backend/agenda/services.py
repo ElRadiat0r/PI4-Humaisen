@@ -73,7 +73,7 @@ def book(user, data, *, immediate=False):
     project.save(update_fields=["assigned_expert", "updated_at"])
     change_status(project, S.MATCHED)
     change_status(project, S.SCHEDULED)
-    record_event(user, "appointment.immediate" if immediate else "appointment.booked", appointment, metadata={"starts_at": start, "ends_at": end, "slot_id": slot.pk, "status": appointment.status, "min_level": data.get("min_level", 1)})
+    record_event(user, "appointment.immediate" if immediate else "appointment.booked", appointment, metadata={"starts_at": start, "ends_at": end, "slot_id": slot.pk, "status": appointment.status, "min_level": data["min_level"] if immediate else None})
     return appointment
 
 

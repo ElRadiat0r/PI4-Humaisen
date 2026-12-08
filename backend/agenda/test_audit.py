@@ -12,6 +12,32 @@ from .tests import AgendaFixture
 
 
 class AgendaAuditTests(AgendaFixture):
+    def test_rule_generation_exceptions_and_delete_are_recorded_without_reasons(self):
+        self.client.force_authenticate(self.expert.user)
+        body = {"expert_id": self.expert.pk, "weekdays": [self.start.weekday()], "date_from": self.start.date().isoformat(), "date_to": self.start.date().isoformat(), "start_time": "09:00", "end_time": "10:00", "timezone": "UTC"}
+        response = self.client.post("/api/availability-rules/", body, format="json")
+        self.assertEqual(response.status_code, 201)
+        url = f"/api/availability-rules/{response.data['id']}/"
+        exception = self.client.post(url+"exceptions/", {"date": self.start.date().isoformat(), "reason": "Do not copy this private reason"}, format="json")
+        self.assertEqual(exception.status_code, 201)
+        self.assertEqual(self.client.delete(url+f"exceptions/{exception.data['id']}/").status_code, 204)
+        self.assertEqual(self.client.delete(url).status_code, 204)
+        actions = set(AgendaAuditEvent.objects.values_list("action", flat=True))
+        self.assertTrue({"rule.created", "rule.deleted", "availability.generated", "availability.deleted", "exception.created", "exception.deleted"}.issubset(actions))
+        self.assertNotIn("Do not copy this private reason", str(list(AgendaAuditEvent.objects.values("metadata"))))
+
+    def test_failed_rule_audit_rolls_back_rule_and_generated_slots(self):
+        from .models import AvailabilityRule
+        self.client.force_authenticate(self.expert.user)
+        slots = AvailabilitySlot.objects.count()
+        body = {"expert_id": self.expert.pk, "weekdays": [self.start.weekday()], "date_from": self.start.date().isoformat(), "date_to": self.start.date().isoformat(), "start_time": "09:00", "end_time": "10:00", "timezone": "UTC"}
+        with patch("agenda.audit.AgendaAuditEvent.objects.create", side_effect=RuntimeError("Audit unavailable")):
+            with self.assertRaises(RuntimeError):
+                self.client.post("/api/availability-rules/", body, format="json")
+        self.assertEqual(AvailabilityRule.objects.count(), 0)
+        self.assertEqual(AvailabilitySlot.objects.count(), slots)
+        self.assertEqual(AgendaAuditEvent.objects.count(), 0)
+
     def setUp(self):
         super().setUp()
         User = get_user_model()
@@ -35,6 +61,7 @@ class AgendaAuditTests(AgendaFixture):
         self.assertTrue(events.exists())
         event = events.latest("created_at")
         self.assertEqual((event.actor_id, event.expert_id, event.object_type), (self.owner.pk, self.expert.pk, "appointment"))
+        self.assertNotIn("min_level", event.metadata)
 
     def test_safe_metadata_excludes_private_text_and_request_secrets(self):
         now = timezone.now()

@@ -43,5 +43,6 @@ class AgendaLegacyMigrationTests(TransactionTestCase):
                 self.assertIsNone(historical.consultation.started_at)
                 self.assertIsNone(historical.consultation.completed_at)
             self.assertEqual(new_apps.get_model("experts", "ExpertProfile").objects.count(), 1)
+            self.assertEqual(new_apps.get_model("agenda", "AgendaAuditEvent").objects.count(), 0)
         finally:
             MigrationExecutor(connection).migrate(latest)
