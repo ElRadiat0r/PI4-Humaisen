@@ -33,6 +33,7 @@ class AgendaLegacyMigrationTests(TransactionTestCase):
             migrated = new_apps.get_model("agenda", "Appointment").objects.get(pk=appt.pk)
             self.assertEqual((migrated.expert_id, migrated.project_id, migrated.slot_id), (expert.pk, project.pk, slot.pk))
             self.assertEqual(migrated.legacy_consultation_id, 7)
+            self.assertEqual((migrated.starts_at, migrated.ends_at), (slot.starts_at, slot.ends_at))
             self.assertEqual(migrated.consultation.status, "planned")
             self.assertIsNone(migrated.consultation.started_at)
             for record, expected in ((cancelled, "cancelled"), (completed, "completed")):

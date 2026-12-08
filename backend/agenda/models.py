@@ -33,6 +33,8 @@ class AvailabilitySlot(models.Model):
 
 class Appointment(models.Model):
     reminder_revision = models.PositiveIntegerField(default=0)
+    starts_at = models.DateTimeField()
+    ends_at = models.DateTimeField()
 
 
     class Status(models.TextChoices):
@@ -63,11 +65,7 @@ class Appointment(models.Model):
     class Meta:
         ordering = ["-created_at"]
         constraints = [
-            models.UniqueConstraint(
-                fields=["slot"],
-                condition=Q(status="confirmed"),
-                name="one_confirmed_appointment_per_slot",
-            ),
+            models.CheckConstraint(condition=Q(ends_at__gt=models.F("starts_at")), name="appointment_end_after_start"),
             models.UniqueConstraint(fields=["project"], condition=Q(status="confirmed"), name="one_confirmed_appointment_per_project")
         ]
 

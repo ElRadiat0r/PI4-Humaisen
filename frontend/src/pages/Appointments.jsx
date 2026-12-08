@@ -4,10 +4,12 @@ import useResource from "../useResource";
 import { apiList } from "../api";
 import { useSession } from "../components/SessionProvider";
 import { cancelAppointment, rescheduleAppointment, transitionConsultation } from "../agenda";
-import { browserTimezone, formatTime } from "../time";
+import { asIso, browserTimezone, formatTime, localInput } from "../time";
 
-function AppointmentCard({ appointment, slot, consultation, slots, project, expert, user, updated }) {
+function AppointmentCard({ appointment, consultation, slots, project, expert, user, updated }) {
   const [target, setTarget] = useState("");
+  const [newStart, setNewStart] = useState("");
+  const [newEnd, setNewEnd] = useState("");
   const [reason, setReason] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
@@ -18,19 +20,26 @@ function AppointmentCard({ appointment, slot, consultation, slots, project, expe
     finally { setPending(false); updated(); }
   }
   const planned = appointment.status === "confirmed" && consultation?.status === "planned";
-  const alternatives = slots.filter((item) => item.expert_id === appointment.expert_id && item.id !== appointment.slot && item.is_available && new Date(item.starts_at) > new Date());
+  const alternatives = slots.filter((item) => item.expert_id === appointment.expert_id && item.is_available && new Date(item.ends_at) > new Date());
   return <article style={{ border: "1px solid #ccc", borderRadius: 8, padding: 16, margin: "16px 0" }}>
     <h2><Link to={`/projects/${appointment.project_id}`}>{project?.title || `Dossier #${appointment.project_id}`}</Link></h2>
     <p>Expert: {expert?.display_name || `#${appointment.expert_id}`} · Appointment: {appointment.status}</p>
-    {slot ? <p>{formatTime(slot.starts_at)} – {formatTime(slot.ends_at)} ({browserTimezone})</p> : <p>Slot #{appointment.slot}</p>}
+    {appointment.starts_at && appointment.ends_at ? <p>{formatTime(appointment.starts_at)} – {formatTime(appointment.ends_at)} ({browserTimezone})</p> : <p>Appointment times are unavailable. Refresh to try again.</p>}
     {appointment.cancellation_reason && <p>Cancellation reason: {appointment.cancellation_reason}</p>}
     {error && <p role="alert">{error}</p>}
     {planned && <>
-      <form onSubmit={(event) => { event.preventDefault(); action(() => rescheduleAppointment(appointment.id, Number(target))); }}>
-        <label>New slot<select value={target} onChange={(e) => setTarget(e.target.value)} required>
-          <option value="">Choose another slot</option>
+      <form onSubmit={(event) => { event.preventDefault(); action(() => rescheduleAppointment(appointment.id, Number(target), { starts_at: asIso(newStart), ends_at: asIso(newEnd) })); }}>
+        <label>Availability window<select value={target} onChange={(e) => {
+          setTarget(e.target.value);
+          const chosen = alternatives.find((item) => item.id === Number(e.target.value));
+          setNewStart(chosen ? localInput(chosen.starts_at) : ""); setNewEnd(chosen ? localInput(chosen.ends_at) : "");
+        }} required>
+          <option value="">Choose an availability window</option>
           {alternatives.map((item) => <option key={item.id} value={item.id}>{formatTime(item.starts_at)} – {formatTime(item.ends_at)}</option>)}
-        </select></label>{" "}<button disabled={pending || !target}>Reschedule</button>
+        </select></label>{" "}
+        <label>New start<input type="datetime-local" value={newStart} onChange={(e) => setNewStart(e.target.value)} required /></label>{" "}
+        <label>New end<input type="datetime-local" value={newEnd} onChange={(e) => setNewEnd(e.target.value)} required /></label>{" "}
+        <button disabled={pending || !target}>Reschedule</button>
       </form>
       <form onSubmit={(event) => { event.preventDefault(); action(() => cancelAppointment(appointment.id, reason)); }} style={{ margin: "12px 0" }}>
         <label>Cancellation reason (optional)<input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={2000} /></label>{" "}
@@ -62,7 +71,7 @@ export default function Appointments() {
     {!appointments.data && !appointments.error && <p role="status">Loading appointments…</p>}
     {appointments.data && apiList(appointments.data).length === 0 && <p>No appointment yet.</p>}
     {apiList(appointments.data).map((appointment) => <AppointmentCard key={appointment.id} appointment={appointment}
-      slot={apiList(slots.data).find((item) => item.id === appointment.slot)} slots={apiList(slots.data)}
+      slots={apiList(slots.data)}
       consultation={apiList(consultations.data).find((item) => item.id === appointment.consultation_id)}
       project={apiList(projects.data).find((item) => item.id === appointment.project_id)}
       expert={apiList(experts.data).find((item) => item.id === appointment.expert_id)} user={user} updated={reload} />)}

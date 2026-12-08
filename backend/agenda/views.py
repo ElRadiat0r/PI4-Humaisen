@@ -94,7 +94,7 @@ class AppointmentViewSet(viewsets.ModelViewSet):
     def reschedule(self, request, pk=None):
         data = RescheduleSerializer(data=request.data)
         data.is_valid(raise_exception=True)
-        appointment = services.change_appointment(request.user, self.get_object(), "reschedule", slot_id=data.validated_data["slot_id"])
+        appointment = services.change_appointment(request.user, self.get_object(), "reschedule", slot_id=data.validated_data["slot_id"], starts_at=data.validated_data.get("starts_at"), ends_at=data.validated_data.get("ends_at"))
         return Response(self.get_serializer(appointment).data)
 
 
@@ -107,8 +107,7 @@ class MatchingAPIView(APIView):
         params = data.validated_data
         start, end = params["starts_at"], params["ends_at"]
         busy = Appointment.objects.filter(status=Appointment.Status.CONFIRMED,
-            expert_id=OuterRef("expert_id"), slot__starts_at__lt=OuterRef("ends_at"),
-            slot__ends_at__gt=OuterRef("starts_at"))
+            expert_id=OuterRef("expert_id"), starts_at__lt=end, ends_at__gt=start)
         available = AvailabilitySlot.objects.filter(is_available=True, starts_at__lte=start,
             ends_at__gte=end).annotate(has_booking=Exists(busy)).filter(has_booking=False)
         if "candidates" in params:

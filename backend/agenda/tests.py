@@ -257,11 +257,11 @@ class MatchingValidationTests(AgendaFixture):
         self.create_appointment()
         self.assertEqual(self.matching().data["results"], [])
 
-    def test_matching_excludes_unbookable_wide_slot(self):
+    def test_matching_accepts_free_subwindow_of_a_wide_slot(self):
         self.create_appointment()
         AvailabilitySlot.objects.create(expert=self.expert, starts_at=self.start, ends_at=self.end+timedelta(hours=3))
         result = self.matching(starts_at=(self.end+timedelta(hours=1)).isoformat(), ends_at=(self.end+timedelta(hours=2)).isoformat())
-        self.assertEqual(result.data["results"], [])
+        self.assertEqual(len(result.data["results"]), 1)
 
     def test_matching_lists_only_bookable_slot_ids_for_an_expert(self):
         self.create_appointment()
@@ -269,8 +269,7 @@ class MatchingValidationTests(AgendaFixture):
         narrow = AvailabilitySlot.objects.create(expert=self.expert, starts_at=self.end+timedelta(hours=1), ends_at=self.end+timedelta(hours=2))
         result = self.matching(starts_at=narrow.starts_at.isoformat(), ends_at=narrow.ends_at.isoformat())
         self.assertEqual(result.status_code, 200)
-        self.assertEqual(result.data["results"][0]["slot_ids"], [narrow.pk])
-        self.assertNotIn(wide.pk, result.data["results"][0]["slot_ids"])
+        self.assertEqual(set(result.data["results"][0]["slot_ids"]), {narrow.pk, wide.pk})
 
     def test_untrusted_candidate_metadata_is_ignored(self):
         result = self.matching(candidates=[{"expert_id": self.expert.pk, "skills": ["Invented"], "experience_years": 9999, "is_verified": False}])

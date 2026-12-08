@@ -34,8 +34,8 @@ def generate_due_reminders(user):
     candidates = Appointment.objects.filter(
         Q(project__owner_id=user.pk) | Q(expert__user_id=user.pk),
         status=Appointment.Status.CONFIRMED,
-        slot__starts_at__gt=now,
-        slot__starts_at__lte=now + timedelta(days=1),
+        starts_at__gt=now,
+        starts_at__lte=now + timedelta(days=1),
     ).order_by("pk").values_list("pk", flat=True)
     for pk in list(candidates):
         appointment = Appointment.objects.select_for_update().filter(pk=pk).first()
@@ -51,7 +51,7 @@ def generate_due_reminders(user):
             appointment=appointment, status=Consultation.Status.PLANNED
         ).exists():
             continue
-        starts_at = slot.starts_at
+        starts_at = appointment.starts_at
         if starts_at <= now:
             continue
         for lead in LEAD_MINUTES:

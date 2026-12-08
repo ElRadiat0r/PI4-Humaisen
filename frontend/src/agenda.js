@@ -2,7 +2,7 @@ import { api } from "./api.js";
 
 export const bookAppointment = (data) => api("appointments/", { method: "POST", body: data });
 export const cancelAppointment = (id, reason) => api(`appointments/${id}/cancel/`, { method: "POST", body: { reason } });
-export const rescheduleAppointment = (id, slot_id) => api(`appointments/${id}/reschedule/`, { method: "POST", body: { slot_id } });
+export const rescheduleAppointment = (id, slot_id, window = {}) => api(`appointments/${id}/reschedule/`, { method: "POST", body: { slot_id, ...window } });
 export const transitionConsultation = (id, action) => api(`consultations/${id}/${action}/`, { method: "POST" });
 export const matchExperts = (data) => api("matching/", { method: "POST", body: data });
 export function matchingCriteria(requiredSkills, minLevel = 1) {

@@ -175,7 +175,7 @@ test("booking and consultation actions use server IDs and no invented consultati
   assert.ok(calls[3].url.endsWith("consultations/12/start/"));
 });
 
-test("matching offers only server-approved whole slots, excluding a busy wide slot", async () => {
+test("matching offers only server-approved slots covering the requested interval", async () => {
   const { bookableMatchingSlots } = await import("../src/agenda.js");
   const slots = [
     { id: 1, expert_id: 5, is_available: true, starts_at: "2030-01-01T09:00:00Z", ends_at: "2030-01-01T17:00:00Z" },
@@ -183,6 +183,17 @@ test("matching offers only server-approved whole slots, excluding a busy wide sl
   ];
   assert.deepEqual(bookableMatchingSlots({ expert_id: 5, slot_ids: [2] }, slots, "2030-01-01T13:00:00Z", "2030-01-01T14:00:00Z").map((slot) => slot.id), [2]);
   assert.deepEqual(bookableMatchingSlots({ expert_id: 5 }, slots, "2030-01-01T13:00:00Z", "2030-01-01T14:00:00Z"), []);
+});
+
+test("booking and rescheduling preserve a requested subwindow rather than the availability span", async () => {
+  const { bookAppointment, rescheduleAppointment } = await import("../src/agenda.js");
+  const calls = [];
+  globalThis.fetch = async (url, options) => { calls.push({ url, options }); return json({ id: 8 }); };
+  const window = { starts_at: "2030-01-01T10:00:00Z", ends_at: "2030-01-01T11:00:00Z" };
+  await bookAppointment({ project_id: 4, expert_id: 5, slot: 6, ...window });
+  await rescheduleAppointment(8, 6, window);
+  assert.deepEqual(JSON.parse(calls[0].options.body), { project_id: 4, expert_id: 5, slot: 6, ...window });
+  assert.deepEqual(JSON.parse(calls[1].options.body), { slot_id: 6, ...window });
 });
 
 test("matching sends the selected minimum expert level and defaults to Confirmed", async () => {

@@ -29,7 +29,7 @@ export default function MatchingBooking({ projectId, booked }) {
   async function book(expertId, slotId) {
     setPending(true); setError("");
     try {
-      await bookAppointment({ project_id: Number(projectId), expert_id: expertId, slot: slotId });
+      await bookAppointment({ project_id: Number(projectId), expert_id: expertId, slot: slotId, starts_at: results.starts_at, ends_at: results.ends_at });
       setMessage("Appointment booked."); setResults(null); booked();
     } catch (failure) { setError(failure.message); }
     finally { setPending(false); }
@@ -42,7 +42,7 @@ export default function MatchingBooking({ projectId, booked }) {
         {skills.data && apiList(skills.data).length === 0 && <p>No skill is available yet.</p>}
       </fieldset>
       <label>Minimum expert level<select value={minimumLevel} onChange={(e) => setMinimumLevel(Number(e.target.value))}>{LEVELS.map(([level, name]) => <option key={level} value={level}>{name}</option>)}</select></label>
-      <p>Search times use {browserTimezone}. Booking reserves the entire slot shown.</p>
+      <p>Search and appointment times use {browserTimezone}. Only your requested interval is reserved.</p>
       <label>From<input type="datetime-local" value={start} onChange={(e) => setStart(e.target.value)} required /></label>
       <label>Until<input type="datetime-local" value={end} onChange={(e) => setEnd(e.target.value)} required /></label>
       <button disabled={pending || !required.length}>{pending ? "Please wait…" : "Find available experts"}</button>
@@ -58,8 +58,8 @@ export default function MatchingBooking({ projectId, booked }) {
         <p>{match.justification}</p>
         {slots.length === 0 && <p>Availability changed. Search again for current slots.</p>}
         <ul>{slots.map((slot) => <li key={slot.id}>
-          {formatTime(slot.starts_at)} – {formatTime(slot.ends_at)} ({browserTimezone}){" "}
-          <button disabled={pending} onClick={() => book(match.expert_id, slot.id)}>Book this slot</button>
+          {formatTime(results.starts_at)} – {formatTime(results.ends_at)} ({browserTimezone}){" "}
+          <button disabled={pending} onClick={() => book(match.expert_id, slot.id)}>Book this interval</button>
         </li>)}</ul>
       </article>;
     })}

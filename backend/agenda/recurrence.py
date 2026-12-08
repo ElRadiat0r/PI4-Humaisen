@@ -118,7 +118,7 @@ def generate_locked(rule, *, reconcile=False):
                 exact.save(update_fields=["is_available", "updated_at"])
             continue
         if Appointment.objects.filter(expert_id=rule.expert_id, status=Appointment.Status.CONFIRMED,
-                slot__starts_at__lt=end, slot__ends_at__gt=start).exists():
+                starts_at__lt=end, ends_at__gt=start).exists():
             warnings.append(f"{day.isoformat()}: confirmed overlapping appointment retained; occurrence skipped.")
             continue
         AvailabilitySlot.objects.create(expert_id=rule.expert_id, rule=rule, starts_at=start, ends_at=end)

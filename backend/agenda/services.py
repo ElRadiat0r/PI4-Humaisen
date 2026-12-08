@@ -22,19 +22,24 @@ def locked_context(project_id, expert_id):
     return project, expert
 
 
-def ensure_slot(slot, expert, exclude=None):
+def ensure_slot(slot, expert, exclude=None, *, start=None, end=None, allow_now=False):
+    start = start if start is not None else slot.starts_at
+    end = end if end is not None else slot.ends_at
     if slot.expert_id != expert.pk:
         raise ValidationError({"slot": "The slot belongs to another expert."})
-    if not slot.is_available or slot.starts_at <= timezone.now():
-        raise Conflict("The slot is blocked or already in the past.")
+    if end <= start or start < slot.starts_at or end > slot.ends_at:
+        raise ValidationError({"ends_at": "The appointment must fit entirely inside the availability slot."})
+    if not slot.is_available or (not allow_now and start <= timezone.now()):
+        raise Conflict("The slot is blocked or the requested start is in the past.")
     if not expert.is_active or not expert.is_verified:
         raise Conflict("The expert must be active and verified.")
     busy = Appointment.objects.filter(expert=expert, status=Appointment.Status.CONFIRMED,
-        slot__starts_at__lt=slot.ends_at, slot__ends_at__gt=slot.starts_at)
+        starts_at__lt=end, ends_at__gt=start)
     if exclude:
         busy = busy.exclude(pk=exclude)
     if busy.exists():
         raise Conflict("The expert already has an overlapping appointment.")
+    return start, end
 
 
 @transaction.atomic
@@ -44,8 +49,8 @@ def book(user, data):
     if project.status != S.SUBMITTED or project.appointments.filter(status=Appointment.Status.CONFIRMED).exists():
         raise Conflict("A project can only be booked once, from its submitted state.")
     slot = get_object_or_404(AvailabilitySlot.objects.select_for_update(), pk=data["slot"].pk)
-    ensure_slot(slot, expert)
-    appointment = Appointment.objects.create(project=project, expert=expert, slot=slot)
+    start, end = ensure_slot(slot, expert, start=data.get("starts_at"), end=data.get("ends_at"))
+    appointment = Appointment.objects.create(project=project, expert=expert, slot=slot, starts_at=start, ends_at=end)
     Consultation.objects.create(appointment=appointment)
     project.assigned_expert = expert
     project.save(update_fields=["assigned_expert", "updated_at"])
@@ -55,7 +60,7 @@ def book(user, data):
 
 
 @transaction.atomic
-def change_appointment(user, original, action, *, slot_id=None, reason=""):
+def change_appointment(user, original, action, *, slot_id=None, reason="", starts_at=None, ends_at=None):
     project, expert = locked_context(original.project_id, original.expert_id)
     appointment = get_object_or_404(Appointment.objects.select_for_update(), pk=original.pk)
     if not (is_admin(user) or project.owner_id == user.pk or own_expert(user, expert)):
@@ -78,11 +83,12 @@ def change_appointment(user, original, action, *, slot_id=None, reason=""):
         if slot is None:
             from rest_framework.exceptions import NotFound
             raise NotFound("Slot not found.")
-        ensure_slot(slot, expert, exclude=appointment.pk)
-        if slot.pk == appointment.slot_id:
+        start, end = ensure_slot(slot, expert, exclude=appointment.pk, start=starts_at, end=ends_at)
+        if slot.pk == appointment.slot_id and start == appointment.starts_at and end == appointment.ends_at:
             return appointment
         appointment.slot = slot
-        appointment.save(update_fields=["slot", "updated_at"])
+        appointment.starts_at, appointment.ends_at = start, end
+        appointment.save(update_fields=["slot", "starts_at", "ends_at", "updated_at"])
     from .notifications import invalidate_reminders
     invalidate_reminders(appointment)
     return appointment

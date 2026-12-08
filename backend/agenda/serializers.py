@@ -56,12 +56,14 @@ class AvailabilitySlotSerializer(serializers.ModelSerializer):
 
 
 class AppointmentSerializer(serializers.ModelSerializer):
+    starts_at = AwareDateTimeField(required=False)
+    ends_at = AwareDateTimeField(required=False)
     consultation_id = serializers.IntegerField(source="consultation.pk", read_only=True)
     expert_id = serializers.PrimaryKeyRelatedField(source="expert", queryset=ExpertProfile.objects.all())
     project_id = serializers.PrimaryKeyRelatedField(source="project", queryset=Project.objects.all())
     class Meta:
         model = Appointment
-        fields = ["id", "expert_id", "project_id", "consultation_id", "legacy_consultation_id", "slot", "status", "cancellation_reason", "created_at", "updated_at"]
+        fields = ["id", "expert_id", "project_id", "consultation_id", "legacy_consultation_id", "slot", "starts_at", "ends_at", "status", "cancellation_reason", "created_at", "updated_at"]
         validators = []
         read_only_fields = [
             "legacy_consultation_id",
@@ -72,6 +74,8 @@ class AppointmentSerializer(serializers.ModelSerializer):
         ]
 
     def validate(self, data):
+        if ("starts_at" in data) != ("ends_at" in data):
+            raise serializers.ValidationError("Supply both starts_at and ends_at, or neither.")
         slot = data.get("slot")
         expert_id = getattr(data.get("expert"), "pk", None)
 
@@ -90,6 +94,13 @@ class CancelSerializer(serializers.Serializer):
 
 class RescheduleSerializer(serializers.Serializer):
     slot_id = serializers.IntegerField(min_value=1)
+    starts_at = AwareDateTimeField(required=False)
+    ends_at = AwareDateTimeField(required=False)
+
+    def validate(self, data):
+        if ("starts_at" in data) != ("ends_at" in data):
+            raise serializers.ValidationError("Supply both starts_at and ends_at, or neither.")
+        return data
 
 
 class CandidateSerializer(serializers.Serializer):
