@@ -24,7 +24,7 @@ class AvailabilityViewSet(viewsets.ModelViewSet):
     permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
-        queryset = AvailabilitySlot.objects.all()
+        queryset = AvailabilitySlot.objects.select_related("expert")
         params = AgendaQuerySerializer(data=self.request.query_params)
         params.is_valid(raise_exception=True)
         expert_id = params.validated_data.get("expert_id")

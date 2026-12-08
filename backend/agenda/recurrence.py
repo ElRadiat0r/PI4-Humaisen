@@ -189,6 +189,8 @@ class AvailabilityRuleViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         queryset = AvailabilityRule.objects.select_related("expert")
+        if self.request.user.role != "admin":
+            queryset = queryset.filter(expert__user=self.request.user) if self.request.user.role == "humai" else queryset.none()
         raw_id = self.request.query_params.get("expert_id")
         if raw_id is not None:
             expert_id = serializers.IntegerField(min_value=1).run_validation(raw_id)

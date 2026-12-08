@@ -45,6 +45,14 @@ class AvailabilitySlotSerializer(serializers.ModelSerializer):
 
         return data
 
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        request = self.context.get("request")
+        user = getattr(request, "user", None)
+        if not user or not (user.role == "admin" or (user.role == "humai" and instance.expert.user_id == user.pk)):
+            data.pop("note", None)
+        return data
+
 
 
 class AppointmentSerializer(serializers.ModelSerializer):
